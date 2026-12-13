@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Anime Keyboard</string>
+    <string name="ime_name">Anime Keyboard ✧</string>
+    <string name="ime_subtype">English / 日本語</string>
+</resources>
