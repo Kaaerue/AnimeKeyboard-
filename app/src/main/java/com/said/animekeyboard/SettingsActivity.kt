@@ -48,12 +48,12 @@ class SettingsActivity : Activity() {
     private val pickImageCode = 1001
 
     // palet layar pengaturan
-    private val accent = 0xFFFF6FA0.toInt()
-    private val bgColor = 0xFFFFF7FA.toInt()
-    private val ink = 0xFF2B2230.toInt()
-    private val sub = 0xFF8A7D88.toInt()
-    private val hair = 0xFFF3E4EB.toInt()
-    private val soft = 0xFFFFE6EF.toInt()
+    private val accent = 0xFF5865F2.toInt()
+    private val bgColor = 0xFFF5F6F8.toInt()
+    private val ink = 0xFF1F2430.toInt()
+    private val sub = 0xFF747B8C.toInt()
+    private val hair = 0xFFE6E8EE.toInt()
+    private val soft = 0xFFE8EBFF.toInt()
 
     private var refreshSwatches: () -> Unit = {}
     private var refreshEditor: () -> Unit = {}
@@ -218,7 +218,7 @@ class SettingsActivity : Activity() {
         }
 
     private fun ripple(base: Drawable): Drawable =
-        RippleDrawable(ColorStateList.valueOf(0x30FF6FA0), base, null)
+        RippleDrawable(ColorStateList.valueOf(0x305865F2), base, null)
 
     private fun label(text: String, sizeSp: Float, color: Int, bold: Boolean): TextView =
         TextView(this).apply {
@@ -241,7 +241,7 @@ class SettingsActivity : Activity() {
         val box = FrameLayout(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFFFF6FA0.toInt(), 0xFFFF93B8.toInt(), 0xFFB794F6.toInt()),
+                intArrayOf(0xFF4F5BD5.toInt(), 0xFF6B6FF0.toInt(), 0xFF8E7CF3.toInt()),
             ).apply { cornerRadius = dpF(26f) }
             setPadding(dp(22), dp(24), dp(22), dp(24))
         }
@@ -340,7 +340,7 @@ class SettingsActivity : Activity() {
         val sw = Switch(this).apply {
             isChecked = value
             thumbTintList = states(Color.WHITE, Color.WHITE)
-            trackTintList = states(accent, 0xFFD9CFD5.toInt())
+            trackTintList = states(accent, 0xFFD3D6DE.toInt())
             setOnCheckedChangeListener { _, checked -> onChange(checked) }
         }
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -372,7 +372,7 @@ class SettingsActivity : Activity() {
             progress = value - lo
             progressTintList = ColorStateList.valueOf(accent)
             thumbTintList = ColorStateList.valueOf(accent)
-            progressBackgroundTintList = ColorStateList.valueOf(0xFFEBD9E2.toInt())
+            progressBackgroundTintList = ColorStateList.valueOf(0xFFE1E4EB.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = p + lo

@@ -54,9 +54,16 @@ jobs:
           name: AnimeKeyboard-apk
           path: dist/*.apk
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.apk
-          generate_release_notes: true
+      - name: Publish release (APK langsung bisa diunduh)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            gh release create "$GITHUB_REF_NAME" dist/*.apk --generate-notes --title "Anime Keyboard $GITHUB_REF_NAME"
+          else
+            # rilis "latest" selalu diperbarui dengan build terbaru dari branch main
+            gh release delete latest --cleanup-tag --yes || true
+            gh release create latest dist/*.apk --target "$GITHUB_SHA" --latest \
+              --title "Build terbaru" \
+              --notes "APK otomatis dari commit ${GITHUB_SHA::7} (build #$GITHUB_RUN_NUMBER). Unduh file .apk di bawah ini lalu pasang."
+          fi

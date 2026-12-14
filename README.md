@@ -56,13 +56,14 @@ APK dibuat otomatis oleh GitHub Actions.
 
 | Mau apa | Ke mana |
 |---|---|
-| Versi terbaru dari commit terakhir | Tab [Actions](../../actions), buka run paling atas, lalu unduh `AnimeKeyboard-apk` di bagian Artifacts |
-| Versi rilis | Tab [Releases](../../releases). APK terlampir otomatis setiap ada tag `v*` |
+| Versi terbaru | Tab [Releases](../../releases), rilis **Build terbaru**. File `.apk` langsung bisa diunduh dan diperbarui otomatis setiap ada commit di `main` |
+| Versi bernomor | Rilis `v*` di tab Releases, dibuat saat ada tag baru |
+| Artifact Actions | Tab [Actions](../../actions), tetapi GitHub selalu membungkusnya jadi `.zip`. Pakai Releases kalau mau langsung APK |
 
-Untuk membuat rilis baru:
+Untuk membuat rilis bernomor:
 
 ```bash
-git tag v1.1
+git tag v1.2
 git push --tags
 ```
 
