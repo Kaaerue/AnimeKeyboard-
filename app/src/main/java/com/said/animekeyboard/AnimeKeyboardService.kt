@@ -12,6 +12,7 @@ import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -27,17 +28,30 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private enum class Kana { OFF, HIRAGANA, KATAKANA }
 
     private lateinit var prefs: Prefs
+    private lateinit var keySounds: KeySounds
     private lateinit var root: LinearLayout
     private lateinit var themedBg: ThemedBackground
     private lateinit var keyboard: KeyboardView
     private lateinit var panel: ExtrasPanel
+    private lateinit var toolbar: LinearLayout
+    private lateinit var suggestBar: LinearLayout
     private lateinit var kanaButton: TextView
-    private lateinit var settingsButton: TextView
-    private val toolButtons = LinkedHashMap<ExtrasPanel.Tab, TextView>()
+    private lateinit var settingsButton: IconView
+    private val toolButtons = LinkedHashMap<ExtrasPanel.Tab, IconView>()
+    private val suggestViews = ArrayList<TextView>()
+    private var currentSuggestions: List<Pair<String, () -> Unit>> = emptyList()
 
     private var currentTab: ExtrasPanel.Tab? = null
     private var kana = Kana.OFF
     private val romaji = RomajiConverter()
+
+    // pelacakan kata Jepang yang sedang diketik (untuk saran kanji)
+    private val kanaRaw = StringBuilder()
+    private var kanaTextLen = 0
+
+    // koreksi otomatis terakhir (asli, hasil) supaya bisa dibatalkan dengan backspace
+    private var undoCorrection: Pair<String, String>? = null
+    private var suggestAllowed = true
 
     private val clips = ArrayList<String>()
     private var clipboard: ClipboardManager? = null
@@ -51,12 +65,15 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        keySounds = KeySounds(this)
+        Suggester.load(this)
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.addPrimaryClipChangedListener(clipListener)
     }
 
     override fun onDestroy() {
         clipboard?.removePrimaryClipChangedListener(clipListener)
+        if (::keySounds.isInitialized) keySounds.release()
         super.onDestroy()
     }
 
@@ -65,7 +82,10 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     override fun onCreateInputView(): View {
         themedBg = ThemedBackground(prefs.theme.background, null, 0)
 
-        keyboard = KeyboardView(this).also { it.listener = this }
+        keyboard = KeyboardView(this).also {
+            it.listener = this
+            it.sounds = keySounds
+        }
         panel = ExtrasPanel(this, this).also { it.visibility = View.GONE }
 
         val frame = FrameLayout(this).apply {
@@ -73,10 +93,19 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             addView(panel, FrameLayout.LayoutParams(MATCH, MATCH))
         }
 
+        // satu baris di atas keyboard: ikon alat, atau saran kata saat mengetik
+        val barFrame = FrameLayout(this).apply {
+            addView(buildToolbar(), FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(
+                buildSuggestBar().also { it.visibility = View.GONE },
+                FrameLayout.LayoutParams(MATCH, MATCH),
+            )
+        }
+
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = themedBg
-            addView(buildToolbar(), LinearLayout.LayoutParams(MATCH, dp(42)))
+            addView(barFrame, LinearLayout.LayoutParams(MATCH, dp(42)))
             addView(frame, LinearLayout.LayoutParams(MATCH, WRAP))
         }
 
@@ -94,8 +123,9 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         super.onStartInputView(info, restarting)
         if (!ready()) return
         applyPrefs()
-        hidePanel()
         romaji.reset()
+        resetKanaTracking()
+        undoCorrection = null
 
         val inputType = info?.inputType ?: 0
         val cls = inputType and InputType.TYPE_MASK_CLASS
@@ -105,6 +135,15 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
                 variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
             )
+        val isUriOrEmail = cls == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_URI ||
+                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            )
+        suggestAllowed = cls == InputType.TYPE_CLASS_TEXT && !isPassword && !isUriOrEmail &&
+            (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+
+        hidePanel()
 
         if (!restarting) {
             if (kana != Kana.OFF && (isPassword || cls != InputType.TYPE_CLASS_TEXT)) setKana(Kana.OFF)
@@ -114,14 +153,17 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
                 keyboard.showLetters()
             }
         }
-        keyboard.enterLabel = enterLabelFor(info)
+        keyboard.enterIcon = enterIconFor(info)
         updateAutoCaps()
+        updateSuggestions()
         captureClip()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         romaji.reset()
+        resetKanaTracking()
+        undoCorrection = null
         if (ready()) hidePanel()
     }
 
@@ -134,10 +176,16 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         )
         // kursor dipindah dari luar: composing dibatalkan oleh aplikasi
         if (romaji.hasPending() && candidatesStart == -1 && candidatesEnd == -1) romaji.reset()
-        if (ready()) updateAutoCaps()
+        if (newSelStart != newSelEnd) resetKanaTracking()
+        if (ready()) {
+            updateAutoCaps()
+            if (kana == Kana.OFF) updateSuggestions()
+        }
     }
 
-    private fun ready() = ::keyboard.isInitialized && ::panel.isInitialized && ::prefs.isInitialized
+    private fun ready() =
+        ::keyboard.isInitialized && ::panel.isInitialized && ::prefs.isInitialized &&
+            ::suggestBar.isInitialized
 
     // --------------------------------------------------------------- theming
 
@@ -152,11 +200,12 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         keyboard.numberRow = prefs.numberRow
         keyboard.popEffect = prefs.popEffect
         keyboard.hapticOn = prefs.haptic
-        keyboard.soundOn = prefs.sound
         keyboard.spaceLabel = spaceLabelFor(kana)
+        keySounds.configure(prefs.soundPack, prefs.soundVolume)
 
         panel.applyTheme(t, bmp != null)
         updateToolbar()
+        styleSuggestBar()
     }
 
     private fun loadBackground(): Bitmap? {
@@ -186,28 +235,31 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             setPadding(dp(4), 0, dp(4), 0)
         }
 
-        fun add(label: String, sizeSp: Float, onClick: () -> Unit): TextView {
-            val tv = TextView(this).apply {
-                text = label
-                textSize = sizeSp
-                gravity = Gravity.CENTER
-                maxLines = 1
-                setOnClickListener { onClick() }
-            }
-            bar.addView(
-                tv,
-                LinearLayout.LayoutParams(0, MATCH, 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) },
-            )
-            return tv
+        fun lp() = LinearLayout.LayoutParams(0, MATCH, 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
+
+        fun addIcon(icon: Icon, onClick: () -> Unit): IconView {
+            val v = IconView(this, icon).apply { setOnClickListener { onClick() } }
+            bar.addView(v, lp())
+            return v
         }
 
         toolButtons.clear()
-        toolButtons[ExtrasPanel.Tab.KAOMOJI] = add("(^ω^)", 15f) { togglePanel(ExtrasPanel.Tab.KAOMOJI) }
-        toolButtons[ExtrasPanel.Tab.PHRASES] = add("💬", 18f) { togglePanel(ExtrasPanel.Tab.PHRASES) }
-        toolButtons[ExtrasPanel.Tab.CLIPBOARD] = add("📋", 18f) { togglePanel(ExtrasPanel.Tab.CLIPBOARD) }
-        toolButtons[ExtrasPanel.Tab.STYLE] = add("✨", 18f) { togglePanel(ExtrasPanel.Tab.STYLE) }
-        kanaButton = add("A", 18f) { cycleKana() }
-        settingsButton = add("⚙", 18f) { openSettings() }
+        toolButtons[ExtrasPanel.Tab.EMOJI] = addIcon(Icon.EMOJI) { togglePanel(ExtrasPanel.Tab.EMOJI) }
+        toolButtons[ExtrasPanel.Tab.KAOMOJI] = addIcon(Icon.KAOMOJI) { togglePanel(ExtrasPanel.Tab.KAOMOJI) }
+        toolButtons[ExtrasPanel.Tab.PHRASES] = addIcon(Icon.CHAT) { togglePanel(ExtrasPanel.Tab.PHRASES) }
+        toolButtons[ExtrasPanel.Tab.CLIPBOARD] = addIcon(Icon.CLIPBOARD) { togglePanel(ExtrasPanel.Tab.CLIPBOARD) }
+        toolButtons[ExtrasPanel.Tab.STYLE] = addIcon(Icon.SPARKLE) { togglePanel(ExtrasPanel.Tab.STYLE) }
+
+        kanaButton = TextView(this).apply {
+            text = "A"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setOnClickListener { cycleKana() }
+        }
+        bar.addView(kanaButton, lp())
+
+        settingsButton = addIcon(Icon.GEAR) { openSettings() }
+        toolbar = bar
         return bar
     }
 
@@ -225,9 +277,13 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         styleToolButton(settingsButton, false, t, fg)
     }
 
-    private fun styleToolButton(btn: TextView, active: Boolean, t: KeyTheme, fg: Int) {
+    private fun styleToolButton(btn: View, active: Boolean, t: KeyTheme, fg: Int) {
+        val color = if (active) t.onAccent else fg
+        when (btn) {
+            is IconView -> btn.tint = color
+            is TextView -> btn.setTextColor(color)
+        }
         val r = dpF(12f)
-        btn.setTextColor(if (active) t.onAccent else fg)
         btn.background = if (active) {
             GradientDrawable().apply {
                 cornerRadius = r
@@ -249,6 +305,140 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         }
     }
 
+    // ----------------------------------------------------------- saran kata
+
+    private fun buildSuggestBar(): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        suggestViews.clear()
+        for (i in 0 until 3) {
+            val tv = TextView(this).apply {
+                textSize = 17f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(6), 0, dp(6), 0)
+                setOnClickListener { currentSuggestions.getOrNull(i)?.second?.invoke() }
+            }
+            suggestViews.add(tv)
+            bar.addView(tv, LinearLayout.LayoutParams(0, MATCH, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
+        suggestBar = bar
+        return bar
+    }
+
+    private fun styleSuggestBar() {
+        if (!::suggestBar.isInitialized) return
+        val t = prefs.theme
+        val translucent = prefs.hasBackground
+        val r = dpF(10f)
+        for (tv in suggestViews) {
+            tv.setTextColor(t.text)
+            val normal = GradientDrawable().apply {
+                cornerRadius = r
+                setColor(withAlpha(t.key, if (translucent) 205 else 255))
+            }
+            val pressed = GradientDrawable().apply {
+                cornerRadius = r
+                setColor(t.keyPressed)
+            }
+            tv.background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), pressed)
+                addState(intArrayOf(), normal)
+            }
+        }
+    }
+
+    private fun showSuggestions(list: List<Pair<String, () -> Unit>>) {
+        currentSuggestions = list
+        if (list.isEmpty()) {
+            suggestBar.visibility = View.GONE
+            toolbar.visibility = View.VISIBLE
+            return
+        }
+        toolbar.visibility = View.GONE
+        suggestBar.visibility = View.VISIBLE
+        for (i in suggestViews.indices) {
+            val s = list.getOrNull(i)
+            suggestViews[i].text = s?.first ?: ""
+            suggestViews[i].visibility = if (s != null) View.VISIBLE else View.INVISIBLE
+        }
+    }
+
+    private fun updateSuggestions() {
+        if (!ready()) return
+        if (!prefs.suggestOn || !suggestAllowed || currentTab != null) {
+            showSuggestions(emptyList())
+            return
+        }
+        showSuggestions(if (kana != Kana.OFF) kanaSuggestions() else wordSuggestions())
+    }
+
+    private fun wordSuggestions(): List<Pair<String, () -> Unit>> {
+        val ic = currentInputConnection ?: return emptyList()
+        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return emptyList()
+        val word = Suggester.trailingWord(before)
+        if (word.isEmpty()) return emptyList()
+        return Suggester.suggest(word, prefs.suggestLang, 3).map { cand ->
+            val cased = Suggester.applyCase(word, cand)
+            cased to { replaceWord(word.length, "$cased ") }
+        }
+    }
+
+    private fun replaceWord(deleteLen: Int, text: String) {
+        val ic = currentInputConnection ?: return
+        undoCorrection = null
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(deleteLen, 0)
+        ic.commitText(text, 1)
+        ic.endBatchEdit()
+        updateAutoCaps()
+        updateSuggestions()
+    }
+
+    private fun kanaSuggestions(): List<Pair<String, () -> Unit>> {
+        val raw = kanaRaw.toString()
+        if (raw.isEmpty()) return emptyList()
+        return Suggester.suggestJa(raw, kana == Kana.KATAKANA, 3).map { cand ->
+            cand to { applyJaCandidate(cand) }
+        }
+    }
+
+    private fun applyJaCandidate(candidate: String) {
+        val ic = currentInputConnection ?: return
+        flushRomaji() // sisa romaji ikut jadi teks, panjangnya tercatat di kanaTextLen
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(kanaTextLen, 0)
+        ic.commitText(candidate, 1)
+        ic.endBatchEdit()
+        resetKanaTracking()
+        updateSuggestions()
+    }
+
+    private fun resetKanaTracking() {
+        kanaRaw.setLength(0)
+        kanaTextLen = 0
+    }
+
+    /** Ganti kata yang salah ketik dengan kata kamus terdekat. True kalau ada yang diganti. */
+    private fun tryAutocorrect(): Boolean {
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return false
+        val word = Suggester.trailingWord(before)
+        if (word.length < 4 || word[0].isUpperCase() || !word.all { it.isLetter() }) return false
+        val fix = Suggester.correct(word, prefs.suggestLang) ?: return false
+        val cased = Suggester.applyCase(word, fix)
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText(cased, 1)
+        ic.endBatchEdit()
+        undoCorrection = word to cased
+        return true
+    }
+
     // ---------------------------------------------------------------- panels
 
     private fun togglePanel(tab: ExtrasPanel.Tab) {
@@ -257,11 +447,13 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     private fun showPanel(tab: ExtrasPanel.Tab) {
         flushRomaji()
+        resetKanaTracking()
         currentTab = tab
         panel.show(tab)
         panel.visibility = View.VISIBLE
         keyboard.visibility = View.INVISIBLE
         updateToolbar()
+        updateSuggestions()
     }
 
     private fun hidePanel() {
@@ -269,6 +461,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         panel.visibility = View.GONE
         keyboard.visibility = View.VISIBLE
         updateToolbar()
+        updateSuggestions()
     }
 
     private fun openSettings() {
@@ -290,11 +483,13 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     private fun setKana(k: Kana) {
         flushRomaji()
+        resetKanaTracking()
         kana = k
         keyboard.spaceLabel = spaceLabelFor(k)
         keyboard.showLetters()
         updateToolbar()
         updateAutoCaps()
+        updateSuggestions()
     }
 
     private fun spaceLabelFor(k: Kana) = when (k) {
@@ -315,15 +510,22 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     private fun flushRomaji() {
         if (!romaji.hasPending()) return
-        val out = romaji.flush()
-        currentInputConnection?.commitText(toKanaOutput(out), 1)
+        val converted = toKanaOutput(romaji.flush())
+        currentInputConnection?.commitText(converted, 1)
+        kanaTextLen += converted.length
     }
 
     private fun typeRomaji(c: Char) {
         val ic = currentInputConnection ?: return
+        kanaRaw.append(c.lowercaseChar())
         val out = romaji.feed(c)
-        if (out.isNotEmpty()) ic.commitText(toKanaOutput(out), 1)
+        if (out.isNotEmpty()) {
+            val converted = toKanaOutput(out)
+            ic.commitText(converted, 1)
+            kanaTextLen += converted.length
+        }
         updateComposing()
+        updateSuggestions()
     }
 
     private fun kanaPunctuation(text: String): String = when (text) {
@@ -339,33 +541,62 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     override fun onText(text: String) {
         val ic = currentInputConnection ?: return
+        undoCorrection = null
         if (kana != Kana.OFF && text.length == 1 && text[0].code < 128 && text[0].isLetter()) {
             typeRomaji(text[0])
             return
         }
         flushRomaji()
+        resetKanaTracking()
         ic.commitText(if (kana != Kana.OFF) kanaPunctuation(text) else text, 1)
         updateAutoCaps()
+        updateSuggestions()
     }
 
     override fun onDelete() {
         if (romaji.hasPending()) {
             romaji.backspace()
+            if (kanaRaw.isNotEmpty()) kanaRaw.deleteCharAt(kanaRaw.length - 1)
             updateComposing()
+            updateSuggestions()
             return
         }
+        val undo = undoCorrection
+        if (undo != null) {
+            undoCorrection = null
+            val ic = currentInputConnection
+            val tail = undo.second + " "
+            val before = ic?.getTextBeforeCursor(tail.length, 0)?.toString()
+            if (ic != null && before == tail) {
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(tail.length, 0)
+                ic.commitText(undo.first, 1)
+                ic.endBatchEdit()
+                updateAutoCaps()
+                updateSuggestions()
+                return
+            }
+        }
+        resetKanaTracking()
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         updateAutoCaps()
+        updateSuggestions()
     }
 
     override fun onSpace() {
         flushRomaji()
+        val corrected = kana == Kana.OFF && suggestAllowed && prefs.autocorrect && tryAutocorrect()
+        if (!corrected) undoCorrection = null
         currentInputConnection?.commitText(" ", 1)
+        resetKanaTracking()
         updateAutoCaps()
+        updateSuggestions()
     }
 
     override fun onEnter() {
         flushRomaji()
+        resetKanaTracking()
+        undoCorrection = null
         val info = currentInputEditorInfo
         val opts = info?.imeOptions ?: 0
         val action = opts and EditorInfo.IME_MASK_ACTION
@@ -375,12 +606,15 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         }
+        updateSuggestions()
     }
 
     // ------------------------------------------------- ExtrasPanel.Host
 
     override fun insertText(text: String) {
         flushRomaji()
+        resetKanaTracking()
+        undoCorrection = null
         currentInputConnection?.commitText(text, 1)
         updateAutoCaps()
     }
@@ -388,6 +622,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     override fun applyStyle(style: TextStyle) {
         val ic = currentInputConnection ?: return
         flushRomaji()
+        undoCorrection = null
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) {
             ic.commitText(style.transform(selected.toString()), 1)
@@ -412,6 +647,10 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     override fun customPhrases(): List<String> =
         prefs.customPhrases.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+    override fun recentEmoji(): List<String> = prefs.recentEmoji
+
+    override fun pushRecentEmoji(emoji: String) = prefs.pushRecentEmoji(emoji)
 
     // --------------------------------------------------------------- helpers
 
@@ -444,16 +683,16 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         keyboard.setAutoShift(ic.getCursorCapsMode(info.inputType) != 0)
     }
 
-    private fun enterLabelFor(info: EditorInfo?): String {
+    private fun enterIconFor(info: EditorInfo?): Icon {
         val opts = info?.imeOptions ?: 0
-        if ((opts and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return "⏎"
+        if ((opts and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return Icon.ENTER
         return when (opts and EditorInfo.IME_MASK_ACTION) {
-            EditorInfo.IME_ACTION_SEARCH -> "🔍"
-            EditorInfo.IME_ACTION_SEND -> "➤"
-            EditorInfo.IME_ACTION_GO -> "➜"
-            EditorInfo.IME_ACTION_NEXT -> "→"
-            EditorInfo.IME_ACTION_DONE -> "✓"
-            else -> "⏎"
+            EditorInfo.IME_ACTION_SEARCH -> Icon.SEARCH
+            EditorInfo.IME_ACTION_SEND -> Icon.SEND
+            EditorInfo.IME_ACTION_GO -> Icon.GO
+            EditorInfo.IME_ACTION_NEXT -> Icon.NEXT
+            EditorInfo.IME_ACTION_DONE -> Icon.DONE
+            else -> Icon.ENTER
         }
     }
 }

@@ -2,6 +2,7 @@ package com.said.animekeyboard
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
@@ -11,11 +12,12 @@ import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.Gravity
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Panel pengganti keyboard: kaomoji, frasa, riwayat clipboard, dan gaya teks. */
+/** Panel pengganti keyboard: emoji, kaomoji, frasa, riwayat clipboard, dan gaya teks. */
 class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(context) {
 
     interface Host {
@@ -27,9 +29,12 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
         fun clipboardItems(): List<String>
         fun clearClipboard()
         fun customPhrases(): List<String>
+        fun recentEmoji(): List<String>
+        fun pushRecentEmoji(emoji: String)
     }
 
     enum class Tab(val title: String) {
+        EMOJI("Emoji"),
         KAOMOJI("Kaomoji"),
         PHRASES("Frasa"),
         CLIPBOARD("Klip"),
@@ -38,8 +43,11 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
 
     private var theme: KeyTheme = Themes.all.first()
     private var hasBg = false
-    private var tab = Tab.KAOMOJI
+    private var tab = Tab.EMOJI
+    private var emojiCat = 0
     private val tabViews = HashMap<Tab, TextView>()
+    private lateinit var subScroll: HorizontalScrollView
+    private lateinit var subRow: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var content: LinearLayout
 
@@ -74,7 +82,8 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
             val tv = TextView(context).apply {
                 text = t.title
                 gravity = Gravity.CENTER
-                textSize = 14f
+                textSize = 13f
+                maxLines = 1
                 setPadding(0, dp(7), 0, dp(7))
                 setOnClickListener { show(t) }
             }
@@ -82,6 +91,17 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
             bar.addView(tv, LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
         }
         addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        // baris kategori emoji (hanya tampil di tab Emoji)
+        subScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = GONE
+        }
+        subRow = LinearLayout(context).apply {
+            setPadding(dp(4), 0, dp(4), dp(2))
+        }
+        subScroll.addView(subRow)
+        addView(subScroll, LinearLayout.LayoutParams(MATCH, WRAP))
 
         scroll = ScrollView(context)
         content = LinearLayout(context).apply {
@@ -98,15 +118,11 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
     private fun bottomBar(): LinearLayout {
         val bar = LinearLayout(context)
         bar.setPadding(dp(4), dp(2), dp(4), dp(4))
-        fun add(label: String, weight: Float, click: () -> Unit) {
-            bar.addView(
-                chip(label, 16f, click),
-                LinearLayout.LayoutParams(0, WRAP, weight).apply { setMargins(dp(3), 0, dp(3), 0) },
-            )
-        }
-        add("ABC", 1.3f) { host.onBack() }
-        add("␣", 4f) { host.onSpace() }
-        add("⌫", 1.3f) { host.onDelete() }
+        fun lp(weight: Float) =
+            LinearLayout.LayoutParams(0, dp(42), weight).apply { setMargins(dp(3), 0, dp(3), 0) }
+        bar.addView(chip("ABC", 16f) { host.onBack() }, lp(1.3f))
+        bar.addView(iconChip(Icon.SPACE) { host.onSpace() }, lp(4f))
+        bar.addView(iconChip(Icon.BACKSPACE) { host.onDelete() }, lp(1.3f))
         return bar
     }
 
@@ -125,7 +141,9 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
     private fun render() {
         styleTabs()
         content.removeAllViews()
+        subScroll.visibility = if (tab == Tab.EMOJI) VISIBLE else GONE
         when (tab) {
+            Tab.EMOJI -> renderEmoji()
             Tab.KAOMOJI -> renderKaomoji()
             Tab.PHRASES -> renderPhrases()
             Tab.CLIPBOARD -> renderClipboard()
@@ -135,6 +153,50 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
     }
 
     // -------------------------------------------------------------- content
+
+    private fun emojiCategories(): List<EmojiCategory> {
+        val list = ArrayList<EmojiCategory>()
+        val recent = host.recentEmoji()
+        if (recent.isNotEmpty()) list.add(EmojiCategory("🕘", "Terbaru", recent))
+        list.addAll(EmojiData.categories)
+        return list
+    }
+
+    private fun renderEmoji() {
+        val cats = emojiCategories()
+        if (cats.isEmpty()) return
+        if (emojiCat >= cats.size) emojiCat = 0
+
+        subRow.removeAllViews()
+        val pill = dpF(14f)
+        cats.forEachIndexed { i, cat ->
+            val tv = TextView(context).apply {
+                text = cat.icon
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                if (i == emojiCat) {
+                    background = GradientDrawable().apply {
+                        cornerRadius = pill
+                        setColor(withAlpha(theme.accent, 110))
+                    }
+                }
+                setOnClickListener {
+                    emojiCat = i
+                    render()
+                }
+            }
+            subRow.addView(tv, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+
+        val cat = cats[emojiCat]
+        content.addView(header(cat.name))
+        val flow = FlowLayout(context).apply {
+            setPadding(dp(4), dp(2), dp(4), dp(4))
+        }
+        for (e in cat.items) flow.addView(emojiCell(e))
+        content.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
 
     private fun renderKaomoji() {
         for ((category, list) in Data.kaomoji) {
@@ -228,6 +290,29 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
         setPadding(dp(12), dp(8), dp(12), dp(2))
     }
 
+    private fun emojiCell(e: String): TextView = TextView(context).apply {
+        text = e
+        textSize = 26f
+        gravity = Gravity.CENTER
+        minWidth = dp(44)
+        minHeight = dp(44)
+        val r = dpF(10f)
+        background = StateListDrawable().apply {
+            addState(
+                intArrayOf(android.R.attr.state_pressed),
+                GradientDrawable().apply {
+                    cornerRadius = r
+                    setColor(theme.keyPressed)
+                },
+            )
+            addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+        }
+        setOnClickListener {
+            host.insertText(e)
+            host.pushRecentEmoji(e)
+        }
+    }
+
     private fun chip(text: String, sizeSp: Float, onClick: () -> Unit): TextView =
         TextView(context).apply {
             this.text = text
@@ -235,6 +320,13 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
             gravity = Gravity.CENTER
             setTextColor(theme.text)
             setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = chipBackground()
+            setOnClickListener { onClick() }
+        }
+
+    private fun iconChip(icon: Icon, onClick: () -> Unit): IconView =
+        IconView(context, icon).apply {
+            tint = theme.text
             background = chipBackground()
             setOnClickListener { onClick() }
         }

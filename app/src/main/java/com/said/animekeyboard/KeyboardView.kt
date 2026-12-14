@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -93,7 +92,7 @@ class KeyboardView(context: Context) : View(context) {
 
     var popEffect: Boolean = true
     var hapticOn: Boolean = true
-    var soundOn: Boolean = false
+    var sounds: KeySounds? = null
 
     var spaceLabel: String = "English"
         set(value) {
@@ -101,7 +100,7 @@ class KeyboardView(context: Context) : View(context) {
             invalidate()
         }
 
-    var enterLabel: String = "⏎"
+    var enterIcon: Icon = Icon.ENTER
         set(value) {
             field = value
             invalidate()
@@ -146,7 +145,6 @@ class KeyboardView(context: Context) : View(context) {
 
     @Suppress("DEPRECATION")
     private val vibrator: Vibrator? = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    private val audio: AudioManager? = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     init {
         rebuild()
@@ -298,27 +296,38 @@ class KeyboardView(context: Context) : View(context) {
         fillPaint.color = withAlpha(fill, if (isPressed && accentFill) 170 else baseAlpha)
         c.drawRoundRect(rect, radius, radius, fillPaint)
 
-        val label = when {
-            k.code == CODE_SPACE -> spaceLabel
-            k.code == CODE_ENTER -> enterLabel
-            k.code == CODE_SHIFT -> if (shift == Shift.CAPS) "⇪" else "⇧"
-            k.isLetter && shift != Shift.OFF -> k.label.uppercase()
-            else -> k.label
-        }
-        val sizeSp = when (k.code) {
-            CODE_SPACE -> 13f
-            CODE_CHAR -> if (pop) 28f else 22f
-            CODE_SHIFT, CODE_DELETE, CODE_ENTER -> 20f
-            else -> 15f
-        }
-        textPaint.color = when {
+        val fg = when {
             accentFill -> theme.onAccent
             k.code == CODE_SPACE -> theme.hint
             else -> theme.text
         }
-        textPaint.textSize = context.spF(sizeSp)
-        val fm = textPaint.fontMetrics
-        c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+        val icon: Icon? = when (k.code) {
+            CODE_SHIFT -> if (shift == Shift.CAPS) Icon.CAPS else Icon.SHIFT
+            CODE_DELETE -> Icon.BACKSPACE
+            CODE_ENTER -> enterIcon
+            else -> null
+        }
+        if (icon != null) {
+            Icons.draw(
+                c, icon, rect.centerX(), rect.centerY(), dpF(22f), fg,
+                filled = k.code == CODE_SHIFT && shift != Shift.OFF,
+            )
+        } else {
+            val label = when {
+                k.code == CODE_SPACE -> spaceLabel
+                k.isLetter && shift != Shift.OFF -> k.label.uppercase()
+                else -> k.label
+            }
+            val sizeSp = when (k.code) {
+                CODE_SPACE -> 13f
+                CODE_CHAR -> if (pop) 28f else 22f
+                else -> 15f
+            }
+            textPaint.color = fg
+            textPaint.textSize = context.spF(sizeSp)
+            val fm = textPaint.fontMetrics
+            c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+        }
 
         // petunjuk tekan lama (angka di pojok kanan atas)
         if (k.alt != null && mode == Mode.LETTERS) {
@@ -462,14 +471,15 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun playSound(k: Key) {
-        if (!soundOn) return
-        val fx = when (k.code) {
-            CODE_SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
-            CODE_DELETE -> AudioManager.FX_KEYPRESS_DELETE
-            CODE_ENTER -> AudioManager.FX_KEYPRESS_RETURN
-            else -> AudioManager.FX_KEYPRESS_STANDARD
-        }
-        audio?.playSoundEffect(fx)
+        val s = sounds ?: return
+        s.play(
+            when (k.code) {
+                CODE_SPACE -> KeySounds.Kind.SPACE
+                CODE_DELETE -> KeySounds.Kind.DELETE
+                CODE_ENTER -> KeySounds.Kind.ENTER
+                else -> KeySounds.Kind.NORMAL
+            },
+        )
     }
 
     override fun onDetachedFromWindow() {

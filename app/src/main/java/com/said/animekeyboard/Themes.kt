@@ -1,6 +1,7 @@
 package com.said.animekeyboard
 
 import android.graphics.Color
+import androidx.core.graphics.ColorUtils
 
 data class KeyTheme(
     val id: String,
@@ -47,4 +48,19 @@ object Themes {
     )
 
     fun byId(id: String): KeyTheme = all.firstOrNull { it.id == id } ?: all.first()
+
+    /** Tema buatan pengguna; warna hint dan teks-di-atas-aksen dihitung otomatis. */
+    fun custom(bg: Int, key: Int, special: Int, pressed: Int, accent: Int, text: Int): KeyTheme =
+        KeyTheme(
+            id = "custom",
+            name = "Kustom",
+            background = bg,
+            key = key,
+            keyPressed = pressed,
+            keySpecial = special,
+            accent = accent,
+            text = text,
+            hint = ColorUtils.blendARGB(text, key, 0.45f),
+            onAccent = if (ColorUtils.calculateLuminance(accent) > 0.55) Color.BLACK else Color.WHITE,
+        )
 }

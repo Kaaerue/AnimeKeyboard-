@@ -5,14 +5,17 @@ Keyboard Android (Kotlin, tanpa library UI tambahan) bertema anime.
 ## Fitur
 
 - **QWERTY + simbol**: baris angka opsional, tekan lama huruf baris atas untuk angka, shift (ketuk dua kali = caps lock), hapus dengan tahan-ulang, huruf kapital otomatis di awal kalimat
-- **Halaman simbol Jepang**: 、。「」『』ー〜 dan simbol dekoratif (♡ ★ ♪ ✿ …)
-- **Mode ひらがな / カタカナ**: ketik romaji, otomatis jadi kana (tombol `A` / `あ` / `ア` di toolbar)
-- **Kaomoji**: 7 kategori, termasuk Neko dan Simbol
-- **Frasa anime** + **frasa kustom** buatanmu sendiri
+- **Halaman simbol Jepang**: 、。「」『』ー〜 dan simbol dekoratif
+- **Mode ひらがな / カタカナ**: ketik romaji, otomatis jadi kana. Saran kanji muncul dari kamus kecil bawaan (mis. `arigatou` -> 有難う)
+- **Saran kata** Inggris + Indonesia di atas keyboard (bergantian dengan toolbar saat mengetik), plus **koreksi otomatis** opsional (backspace langsung membatalkan)
+- **Emoji picker** dengan kategori dan riwayat terbaru (emoji yang tidak didukung perangkat otomatis disaring)
+- **Kaomoji** (7 kategori), **frasa anime** + frasa kustom buatanmu
 - **Riwayat clipboard** (20 terakhir, hanya di memori)
 - **Gaya teks**: Fullwidth, Small caps, Script, Bubble, Monospace, UwU speak, Sparkle
-- **5 tema** (Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon) + **gambar latar sendiri**
-- Getar, suara tombol, efek pop, tinggi tombol bisa diatur
+- **Suara tombol bertema** (dibuat lewat sintesis, tanpa file audio): Pon, Lonceng, Koto, Klik, atau suara sistem
+- **5 tema** (Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon) + **tema kustom** dengan color picker dan pratinjau, + **gambar latar sendiri**
+- Ikon tombol dan toolbar digambar sebagai vektor, warnanya mengikuti tema
+- Getar, efek pop, tinggi tombol bisa diatur
 
 ## Build
 
@@ -31,7 +34,11 @@ Butuh JDK 17 dan Android SDK 34.
 | `ExtrasPanel.kt` | Panel kaomoji / frasa / klip / gaya |
 | `RomajiConverter.kt` | Konversi romaji ke kana |
 | `TextStyles.kt` | Transformasi gaya teks |
-| `Themes.kt`, `Prefs.kt` | Tema dan pengaturan |
+| `Suggester.kt` + `res/raw/words_*.txt` | Saran kata, koreksi, kamus kanji |
+| `EmojiData.kt` | Daftar emoji + penyaringan glyph |
+| `KeySounds.kt` | Sintesis dan pemutar suara tombol |
+| `Icons.kt` | Ikon vektor (Canvas) |
+| `Themes.kt`, `Prefs.kt` | Tema (termasuk kustom) dan pengaturan |
 | `SettingsActivity.kt` | Layar pengaturan |
 
 ## Build otomatis dengan GitHub Actions
