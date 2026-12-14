@@ -44,26 +44,20 @@ APK dibuild otomatis oleh GitHub Actions.
 
 ### APK release (bertanda tangan)
 
-Secara default hasilnya **APK debug**, karena belum ada kunci penandatangan. APK debug tetap bisa dipakai sehari-hari, tapi bukan versi rilis yang sebenarnya. Untuk mendapat APK release:
+Hasil build selalu **APK release** yang sudah ditandatangani, tanpa setup apa pun. Kuncinya (`app/animekeyboard.keystore`) ikut disimpan di repo ini, jadi tanda tangannya konsisten di setiap build dan **update bisa dipasang langsung di atas versi lama** tanpa uninstall.
 
-1. Buat keystore (sekali saja):
-   ```bash
-   keytool -genkeypair -v -keystore release.jks -alias animekb \
-     -keyalg RSA -keysize 2048 -validity 10000
-   base64 -w0 release.jks     # macOS: base64 -i release.jks
-   ```
-2. Di GitHub buka **Settings → Secrets and variables → Actions → New repository secret**, lalu isi empat secret ini:
+> Karena kuncinya publik, ini cocok untuk pemakaian pribadi saja, bukan untuk Play Store. Secara teori orang lain bisa membuat APK tiruan dengan tanda tangan yang sama, jadi pasang APK hanya dari Releases/Actions repo ini.
 
-   | Secret | Isi |
-   |---|---|
-   | `KEYSTORE_BASE64` | output perintah `base64` di atas |
-   | `KEYSTORE_PASSWORD` | password keystore |
-   | `KEY_ALIAS` | `animekb` (atau alias yang kamu pilih) |
-   | `KEY_PASSWORD` | password key |
+**Mau pakai kunci sendiri (opsional)?** Isi empat secret di **Settings → Secrets and variables → Actions**, dan workflow akan otomatis memakainya sebagai ganti kunci bawaan:
 
-3. Jalankan ulang: tab **Actions** → **Build APK** → **Run workflow**.
+| Secret | Isi |
+|---|---|
+| `KEYSTORE_BASE64` | keystore dalam base64 |
+| `KEYSTORE_PASSWORD` | password keystore |
+| `KEY_ALIAS` | alias key |
+| `KEY_PASSWORD` | password key |
 
-Simpan `release.jks` di tempat aman dan jangan di-commit (sudah masuk `.gitignore`). Kalau hilang, update tidak bisa dipasang di atas versi lama.
+Catatan: APK dengan kunci berbeda tidak bisa dipasang di atas yang lama; uninstall dulu.
 
 ## Build sendiri
 

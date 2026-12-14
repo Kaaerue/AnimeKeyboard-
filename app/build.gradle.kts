@@ -15,16 +15,21 @@ android {
         versionName = "1.1"
     }
 
-    // Signing diambil dari environment (diisi GitHub Actions dari Secrets).
-    // Kalau tidak ada, build release tetap jalan tapi unsigned.
+    // Signing: pakai kunci sendiri dari environment (GitHub Secrets) kalau ada,
+    // kalau tidak, pakai keystore bawaan repo (app/animekeyboard.keystore).
     val keystorePath = System.getenv("KEYSTORE_FILE")
     signingConfigs {
-        if (!keystorePath.isNullOrEmpty()) {
-            create("release") {
+        create("release") {
+            if (!keystorePath.isNullOrEmpty()) {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
+            } else {
+                storeFile = file("animekeyboard.keystore")
+                storePassword = "animekeyboard"
+                keyAlias = "animekb"
+                keyPassword = "animekeyboard"
             }
         }
     }
@@ -32,7 +37,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
