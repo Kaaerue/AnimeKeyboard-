@@ -27,6 +27,9 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - Saran kata bahasa Inggris dan Indonesia, plus koreksi otomatis yang bisa dimatikan. Kalau salah koreksi, tekan backspace sekali untuk membatalkan
 - **Kamus pribadi**: kata yang sering kamu ketik (nama, slang, istilah kuliah) ikut muncul di saran, paling depan. Bisa dilihat, dihapus satu per satu, atau dikosongkan dari pengaturan
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
+- **Teks pintas**: ketik `;nim` lalu spasi, otomatis jadi teks panjang yang kamu atur sendiri
+- **Mode satu tangan**: keyboard menyempit ke kiri atau kanan, diatur lewat ikon di toolbar
+- **Cadangan**: simpan dan pulihkan tema, frasa, kata pribadi, teks pintas, dan pin ke satu file
 - Di mode kana, muncul saran kanji dari kamus kecil bawaan, misalnya `arigatou` jadi 有難う
 
 ### Panel ekstra
@@ -88,6 +91,7 @@ Semua kode ada di `app/src/main/java/com/said/animekeyboard/`.
 | `ExtrasPanel.kt` | Panel emoji, kaomoji, frasa, clipboard, dan gaya teks |
 | `RomajiConverter.kt` | Konversi romaji ke kana |
 | `Suggester.kt` | Saran kata, koreksi, dan kanji (kamus di `res/raw/words_*.txt`) |
+| `Backup.kt` | Simpan dan pulihkan pengaturan ke file JSON |
 | `UserDict.kt` | Kamus pribadi dari kata yang sering diketik |
 | `EmojiData.kt` | Daftar emoji dan penyaringan glyph |
 | `KeySounds.kt` | Pembuat dan pemutar suara tombol |

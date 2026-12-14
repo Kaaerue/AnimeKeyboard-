@@ -46,6 +46,8 @@ class SettingsActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private val pickImageCode = 1001
+    private val exportCode = 1002
+    private val importCode = 1003
 
     // palet layar pengaturan
     private val accent = 0xFF5865F2.toInt()
@@ -59,6 +61,7 @@ class SettingsActivity : Activity() {
     private var refreshEditor: () -> Unit = {}
     private val setupRefresh = ArrayList<() -> Unit>()
     private var dictSummary: TextView? = null
+    private var shortcutHolder: LinearLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +95,14 @@ class SettingsActivity : Activity() {
         switchRow("Baris angka di atas", "Tampilkan 1 sampai 0 di atas huruf", prefs.numberRow) { prefs.numberRow = it }
         switchRow("Efek pop", "Huruf membesar sebentar saat ditekan", prefs.popEffect) { prefs.popEffect = it }
         seekRow("Tinggi tombol", 40, 64, prefs.keyHeight, " dp") { prefs.keyHeight = it }
+        chipGroupRow(
+            "Mode satu tangan",
+            listOf("off" to "Mati", "left" to "Keyboard di kiri", "right" to "Keyboard di kanan"),
+            prefs.oneHand,
+        ) {
+            prefs.oneHand = it
+            if (it != "off") prefs.oneHandLast = it
+        }
 
         section("Suara tombol")
         chipGroupRow("Jenis suara", KeySounds.packs, prefs.soundPack) { id ->
@@ -142,6 +153,14 @@ class SettingsActivity : Activity() {
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(6) },
         )
 
+        section("Teks pintas")
+        note("Ketik pemicu lalu spasi, teks langsung diganti. Pemicu diawali titik koma, misalnya ;nim. Backspace tepat setelahnya membatalkan.")
+        val shortcutBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        target.addView(shortcutBox, LinearLayout.LayoutParams(MATCH, WRAP))
+        shortcutHolder = shortcutBox
+        renderShortcuts()
+        buildShortcutForm()
+
         section("Gambar latar")
         note("Pakai gambar sendiri, misalnya wallpaper anime favoritmu. Gambar disimpan di dalam aplikasi.")
         val bgButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -176,12 +195,29 @@ class SettingsActivity : Activity() {
         }
         target.addView(phrases, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
+        section("Cadangan")
+        note(
+            "Simpan tema, frasa, kata pribadi, teks pintas, dan item yang disematkan ke satu file, " +
+                "supaya mudah dipulihkan setelah ganti HP atau pasang ulang. File berisi teks-teks itu, jadi simpan di tempat yang aman.",
+        )
+        val backupButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        backupButtons.addView(
+            pill("Simpan cadangan", true) { exportBackup() },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) },
+        )
+        backupButtons.addView(
+            pill("Pulihkan", false) { importBackup() },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) },
+        )
+        target.addView(backupButtons, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
+
         section("Tips")
         tip("Geser di spasi", "Pindahkan kursor ke kiri atau kanan.")
         tip("Geser kiri di tombol hapus", "Hapus satu kata setiap geseran.")
         tip("Tekan lama huruf baris atas", "Mengetik angka, kalau baris angka dimatikan.")
         tip("Backspace setelah koreksi", "Membatalkan koreksi otomatis.")
         tip("Tab Gaya", "Mengubah teks yang diseleksi, atau satu baris sebelum kursor.")
+        tip("Teks pintas", "Ketik ;pemicu lalu spasi untuk menempelkan teks panjang.")
         tip("Ikon pin di tab Klip", "Menyematkan teks yang sering dipakai supaya tidak hilang.")
 
         section("Privasi")
@@ -560,6 +596,140 @@ class SettingsActivity : Activity() {
             .show()
     }
 
+    // ------------------------------------------------------------ teks pintas
+
+    private fun renderShortcuts() {
+        val box = shortcutHolder ?: return
+        box.removeAllViews()
+        val list = prefs.shortcuts
+        if (list.isEmpty()) {
+            box.addView(
+                label("Belum ada teks pintas.", 13f, sub, false).apply { setPadding(0, dp(12), 0, dp(4)) },
+            )
+            return
+        }
+        for ((i, item) in list.withIndex()) {
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(label(item.first, 15f, accent, true))
+            texts.addView(
+                label(item.second.replace('\n', ' '), 13f, ink, false).apply {
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, dp(2), 0, 0)
+                },
+            )
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+            row.addView(
+                label("Hapus", 13f, sub, true).apply {
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = ripple(transparent())
+                    setOnClickListener {
+                        val now = prefs.shortcuts.toMutableList()
+                        if (i < now.size) now.removeAt(i)
+                        prefs.shortcuts = now
+                        renderShortcuts()
+                    }
+                },
+            )
+            addRow(row, box)
+        }
+    }
+
+    private fun buildShortcutForm() {
+        val trigger = EditText(this).apply {
+            hint = ";nim"
+            setHintTextColor(sub)
+            setTextColor(ink)
+            textSize = 14f
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(bgColor, 14f, hair)
+        }
+        val text = EditText(this).apply {
+            hint = "Teks yang ditempel"
+            setHintTextColor(sub)
+            setTextColor(ink)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(bgColor, 14f, hair)
+        }
+        target.addView(trigger, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        target.addView(text, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        target.addView(
+            pill("Tambah teks pintas", true) {
+                var k = trigger.text.toString().trim().lowercase().replace(" ", "")
+                val v = text.text.toString().trim()
+                if (k.isNotEmpty() && !k.startsWith(";")) k = ";$k"
+                val list = prefs.shortcuts
+                when {
+                    k.length < 2 || k.length > 20 -> toast("Pemicu 1 sampai 19 karakter setelah titik koma")
+                    v.isEmpty() -> toast("Isi teks yang mau ditempel")
+                    list.size >= 50 -> toast("Maksimal 50 teks pintas")
+                    else -> {
+                        prefs.shortcuts = list.filter { it.first != k } + (k to v)
+                        trigger.setText("")
+                        text.setText("")
+                        renderShortcuts()
+                        toast("$k ditambahkan")
+                    }
+                }
+            },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10); bottomMargin = dp(8) },
+        )
+    }
+
+    // --------------------------------------------------------------- cadangan
+
+    private fun exportBackup() {
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "AnimeKeyboard-cadangan.json")
+        }
+        startActivityForResult(i, exportCode)
+    }
+
+    private fun importBackup() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(i, importCode)
+    }
+
+    private fun writeBackup(uri: Uri) {
+        try {
+            val out = contentResolver.openOutputStream(uri) ?: throw IllegalStateException("tidak bisa menulis")
+            out.use { it.write(Backup.export(this).toByteArray(Charsets.UTF_8)) }
+            toast("Cadangan disimpan")
+        } catch (e: Exception) {
+            toast("Gagal menyimpan cadangan")
+        }
+    }
+
+    private fun readBackup(uri: Uri) {
+        try {
+            val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            if (text != null && Backup.restore(this, text)) {
+                toast("Cadangan dipulihkan")
+                recreate()
+            } else {
+                toast("Bukan file cadangan Anime Keyboard")
+            }
+        } catch (e: Exception) {
+            toast("Gagal membaca file")
+        }
+    }
+
     // ------------------------------------------------------------------ tema
 
     private fun buildThemeCard() {
@@ -790,8 +960,12 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == pickImageCode && resultCode == RESULT_OK) {
-            data?.data?.let { saveBackground(it) }
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            pickImageCode -> saveBackground(uri)
+            exportCode -> writeBackup(uri)
+            importCode -> readBackup(uri)
         }
     }
 

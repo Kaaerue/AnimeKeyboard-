@@ -16,7 +16,7 @@ class UserDict(ctx: Context) {
 
     private class Entry(var count: Int, var cap: Boolean)
 
-    private val file = File(ctx.applicationContext.filesDir, "user_words.txt")
+    private val file = File(ctx.applicationContext.filesDir, FILE_NAME)
     private val words = HashMap<String, Entry>()
     private val handler = Handler(Looper.getMainLooper())
     private var dirty = false
@@ -28,6 +28,7 @@ class UserDict(ctx: Context) {
 
     companion object {
         /** Kata baru tampil di saran setelah diketik sebanyak ini. */
+        const val FILE_NAME = "user_words.txt"
         const val MIN_SHOW = 2
         private const val MIN_LEN = 3
         private const val MAX_LEN = 24

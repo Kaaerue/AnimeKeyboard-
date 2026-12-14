@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
@@ -36,6 +37,15 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private lateinit var keyboard: KeyboardView
     private lateinit var panel: ExtrasPanel
     private lateinit var toolbar: LinearLayout
+    private lateinit var inner: LinearLayout
+    private lateinit var sideCol: LinearLayout
+    private lateinit var sideExit: IconView
+    private lateinit var sideSwitch: IconView
+    private lateinit var oneHandButton: IconView
+    private lateinit var barLine: View
+    private val toolDividers = ArrayList<View>()
+    private var appliedOneHand: String? = null
+    private var shortcuts: List<Pair<String, String>> = emptyList()
     private lateinit var suggestBar: LinearLayout
     private lateinit var kanaButton: TextView
     private lateinit var settingsButton: IconView
@@ -106,12 +116,19 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             )
         }
 
-        root = LinearLayout(this).apply {
+        barLine = View(this)
+        inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = themedBg
-            addView(barFrame, LinearLayout.LayoutParams(MATCH, dp(42)))
+            addView(barFrame, LinearLayout.LayoutParams(MATCH, dp(44)))
+            addView(barLine, LinearLayout.LayoutParams(MATCH, dp(1)))
             addView(frame, LinearLayout.LayoutParams(MATCH, WRAP))
         }
+        sideCol = buildSideColumn()
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = themedBg
+        }
+        appliedOneHand = null
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
@@ -208,10 +225,13 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         keyboard.spaceLabel = spaceLabelFor(kana)
         keySounds.configure(prefs.soundPack, prefs.soundVolume)
         userDict.reloadIfClean()
+        shortcuts = prefs.shortcuts
 
         panel.applyTheme(t, bmp != null)
         updateToolbar()
         styleSuggestBar()
+        styleChrome()
+        applyOneHand()
     }
 
     private fun loadBackground(): Bitmap? {
@@ -238,32 +258,51 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), 0)
+            setPadding(dp(6), 0, dp(6), 0)
         }
 
-        fun lp() = LinearLayout.LayoutParams(0, MATCH, 1f).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
+        fun lp(weight: Float = 1f) =
+            LinearLayout.LayoutParams(0, MATCH, weight).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) }
 
         fun addIcon(icon: Icon, onClick: () -> Unit): IconView {
-            val v = IconView(this, icon).apply { setOnClickListener { onClick() } }
+            val v = IconView(this, icon).apply {
+                iconSizeDp = 20f
+                setOnClickListener { onClick() }
+            }
             bar.addView(v, lp())
             return v
         }
 
+        fun divider() {
+            val d = View(this)
+            toolDividers.add(d)
+            bar.addView(d, LinearLayout.LayoutParams(dp(1), dp(18)).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
+
+        toolDividers.clear()
         toolButtons.clear()
+
+        // kiri: pil pengganti bahasa ketik (A / あ / ア)
+        kanaButton = TextView(this).apply {
+            text = "A"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setOnClickListener { cycleKana() }
+        }
+        bar.addView(kanaButton, lp(1.25f))
+        divider()
+
+        // tengah: panel ekstra
         toolButtons[ExtrasPanel.Tab.EMOJI] = addIcon(Icon.EMOJI) { togglePanel(ExtrasPanel.Tab.EMOJI) }
         toolButtons[ExtrasPanel.Tab.KAOMOJI] = addIcon(Icon.KAOMOJI) { togglePanel(ExtrasPanel.Tab.KAOMOJI) }
         toolButtons[ExtrasPanel.Tab.PHRASES] = addIcon(Icon.CHAT) { togglePanel(ExtrasPanel.Tab.PHRASES) }
         toolButtons[ExtrasPanel.Tab.CLIPBOARD] = addIcon(Icon.CLIPBOARD) { togglePanel(ExtrasPanel.Tab.CLIPBOARD) }
         toolButtons[ExtrasPanel.Tab.STYLE] = addIcon(Icon.SPARKLE) { togglePanel(ExtrasPanel.Tab.STYLE) }
+        divider()
 
-        kanaButton = TextView(this).apply {
-            text = "A"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setOnClickListener { cycleKana() }
-        }
-        bar.addView(kanaButton, lp())
-
+        // kanan: tampilan dan pengaturan
+        oneHandButton = addIcon(Icon.ONE_HAND) { toggleOneHand() }
         settingsButton = addIcon(Icon.GEAR) { openSettings() }
         toolbar = bar
         return bar
@@ -274,21 +313,26 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val t = prefs.theme
         val fg = if (prefs.hasBackground) Color.WHITE else t.text
         for ((tab, btn) in toolButtons) styleToolButton(btn, tab == currentTab, t, fg)
+        styleToolButton(oneHandButton, prefs.oneHand != "off", t, fg)
+        styleToolButton(settingsButton, false, t, fg)
+        for (d in toolDividers) d.setBackgroundColor(withAlpha(fg, 70))
+
+        val off = kana == Kana.OFF
         kanaButton.text = when (kana) {
             Kana.OFF -> "A"
             Kana.HIRAGANA -> "あ"
             Kana.KATAKANA -> "ア"
         }
-        styleToolButton(kanaButton, kana != Kana.OFF, t, fg)
-        styleToolButton(settingsButton, false, t, fg)
+        kanaButton.setTextColor(if (off) t.text else t.onAccent)
+        kanaButton.background = GradientDrawable().apply {
+            cornerRadius = dpF(12f)
+            setColor(if (off) withAlpha(t.key, if (prefs.hasBackground) 205 else 255) else t.accent)
+        }
     }
 
     private fun styleToolButton(btn: View, active: Boolean, t: KeyTheme, fg: Int) {
         val color = if (active) t.onAccent else fg
-        when (btn) {
-            is IconView -> btn.tint = color
-            is TextView -> btn.setTextColor(color)
-        }
+        if (btn is IconView) btn.tint = color
         val r = dpF(12f)
         btn.background = if (active) {
             GradientDrawable().apply {
@@ -308,6 +352,70 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
                 addState(intArrayOf(android.R.attr.state_pressed), pressed)
                 addState(intArrayOf(), normal)
             }
+        }
+    }
+
+    /** Garis tipis di bawah toolbar dan warna tombol di kolom samping. */
+    private fun styleChrome() {
+        if (!::barLine.isInitialized) return
+        val t = prefs.theme
+        val fg = if (prefs.hasBackground) Color.WHITE else t.hint
+        barLine.setBackgroundColor(withAlpha(fg, if (prefs.hasBackground) 50 else 90))
+        val icon = if (prefs.hasBackground) Color.WHITE else t.text
+        for (b in listOf(sideExit, sideSwitch)) {
+            b.tint = icon
+            b.background = GradientDrawable().apply {
+                cornerRadius = dpF(12f)
+                setColor(withAlpha(t.key, if (prefs.hasBackground) 205 else 255))
+            }
+        }
+    }
+
+    // ------------------------------------------------------ mode satu tangan
+
+    private fun buildSideColumn(): LinearLayout {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        fun lp() = LinearLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(0, dp(6), 0, dp(6)) }
+        sideSwitch = IconView(this, Icon.ARROW_L).apply { setOnClickListener { switchOneHandSide() } }
+        sideExit = IconView(this, Icon.EXPAND).apply { setOnClickListener { setOneHand("off") } }
+        col.addView(sideSwitch, lp())
+        col.addView(sideExit, lp())
+        return col
+    }
+
+    private fun setOneHand(mode: String) {
+        prefs.oneHand = mode
+        if (mode != "off") prefs.oneHandLast = mode
+        applyOneHand()
+        updateToolbar()
+    }
+
+    private fun toggleOneHand() = setOneHand(if (prefs.oneHand == "off") prefs.oneHandLast else "off")
+
+    private fun switchOneHandSide() = setOneHand(if (prefs.oneHand == "right") "left" else "right")
+
+    /** Keyboard memenuhi layar, atau menyempit ke satu sisi dengan kolom tombol di sebelahnya. */
+    private fun applyOneHand() {
+        if (!::inner.isInitialized) return
+        val mode = prefs.oneHand
+        if (mode == appliedOneHand) return
+        appliedOneHand = mode
+        root.removeAllViews()
+        val full = mode == "off"
+        inner.layoutParams = LinearLayout.LayoutParams(0, WRAP, if (full) 1f else 0.8f)
+        sideCol.layoutParams = LinearLayout.LayoutParams(0, MATCH, 0.2f)
+        sideCol.visibility = if (full) View.GONE else View.VISIBLE
+        sideSwitch.icon = if (mode == "right") Icon.ARROW_L else Icon.ARROW_R
+        if (mode == "right") {
+            root.addView(sideCol)
+            root.addView(inner)
+        } else {
+            root.addView(inner)
+            root.addView(sideCol)
         }
     }
 
@@ -386,6 +494,13 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private fun wordSuggestions(): List<Pair<String, () -> Unit>> {
         val ic = currentInputConnection ?: return emptyList()
         val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return emptyList()
+        val token = shortcutToken(before)
+        if (token.isNotEmpty()) {
+            val key = token.lowercase()
+            return shortcuts.filter { it.first.startsWith(key) }.take(3).map { (_, text) ->
+                text.replace('\n', ' ') to { replaceWord(token.length, "$text ") }
+            }
+        }
         val word = Suggester.trailingWord(before)
         if (word.isEmpty()) return emptyList()
         // kata pribadi (yang sering kamu ketik) didahulukan, sisanya dari kamus bawaan
@@ -403,6 +518,30 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         }
     }
 
+    /** Potongan terakhir sebelum kursor kalau diawali titik koma (calon pemicu teks pintas), kalau tidak kosong. */
+    private fun shortcutToken(before: String): String {
+        var i = before.length
+        while (i > 0 && !before[i - 1].isWhitespace()) i--
+        val t = before.substring(i)
+        return if (t.length >= 2 && t[0] == ';') t else ""
+    }
+
+    /** Ganti pemicu (mis. ;nim) dengan teksnya. True kalau ada yang diganti. */
+    private fun tryShortcut(): Boolean {
+        if (shortcuts.isEmpty() || !suggestAllowed) return false
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return false
+        val token = shortcutToken(before)
+        if (token.isEmpty()) return false
+        val hit = shortcuts.firstOrNull { it.first == token.lowercase() } ?: return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(token.length, 0)
+        ic.commitText(hit.second + " ", 1)
+        ic.endBatchEdit()
+        undoCorrection = token to hit.second
+        return true
+    }
+
     /** Catat kata yang baru selesai diketik ke kamus pribadi (tidak di kolom password/email/URL). */
     private fun learnWord() {
         if (!prefs.learnWords || !prefs.suggestOn || !suggestAllowed || kana != Kana.OFF) return
@@ -410,6 +549,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return
         val word = Suggester.trailingWord(before)
         if (word.length < 3 || word.length > 24 || !word.all { it.isLetter() }) return
+        if (before.length > word.length && before[before.length - word.length - 1] == ';') return
         val rest = before.substring(0, before.length - word.length).trimEnd()
         val sentenceStart = rest.isEmpty() || rest.last() in ".!?\n"
         val cap = !sentenceStart && word[0].isUpperCase() && word.drop(1).any { it.isLowerCase() }
@@ -458,6 +598,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val word = Suggester.trailingWord(before)
         if (word.length < 4 || word[0].isUpperCase() || !word.all { it.isLetter() }) return false
         if (userDict.knows(word)) return false
+        if (before.length > word.length && before[before.length - word.length - 1] == ';') return false
         val fix = Suggester.correct(word, prefs.suggestLang) ?: return false
         val cased = Suggester.applyCase(word, fix)
         ic.beginBatchEdit()
@@ -615,6 +756,12 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     override fun onSpace() {
         flushRomaji()
+        if (kana == Kana.OFF && tryShortcut()) {
+            resetKanaTracking()
+            updateAutoCaps()
+            updateSuggestions()
+            return
+        }
         val corrected = kana == Kana.OFF && suggestAllowed && prefs.autocorrect && tryAutocorrect()
         if (!corrected) {
             undoCorrection = null

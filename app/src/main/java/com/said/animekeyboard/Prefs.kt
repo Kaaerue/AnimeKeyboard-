@@ -2,6 +2,7 @@ package com.said.animekeyboard
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 class Prefs(private val ctx: Context) {
@@ -79,6 +80,38 @@ class Prefs(private val ctx: Context) {
         }
         set(v) = sp.edit().putString("pinned_clips", JSONArray(v).toString()).apply()
 
+    // ---------------------------------------------------------- teks pintas
+
+    /** Daftar (pemicu, teks). Pemicu huruf kecil dan diawali titik koma, misalnya ";nim". */
+    var shortcuts: List<Pair<String, String>>
+        get() = try {
+            val a = JSONArray(sp.getString("shortcuts", "[]") ?: "[]")
+            List(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                o.getString("k") to o.getString("v")
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(v) = sp.edit().putString(
+            "shortcuts",
+            JSONArray().also { a ->
+                for ((k, t) in v) a.put(JSONObject().put("k", k).put("v", t))
+            }.toString(),
+        ).apply()
+
+    // ------------------------------------------------------- mode satu tangan
+
+    /** off | left | right: sisi tempat keyboard ditempatkan. */
+    var oneHand: String
+        get() = sp.getString("one_hand", "off") ?: "off"
+        set(v) = sp.edit().putString("one_hand", v).apply()
+
+    /** Sisi terakhir yang dipakai, untuk tombol cepat di toolbar. */
+    var oneHandLast: String
+        get() = sp.getString("one_hand_last", "right") ?: "right"
+        set(v) = sp.edit().putString("one_hand_last", v).apply()
+
     // ---------------------------------------------------------------- emoji
 
     var recentEmoji: List<String>
@@ -153,6 +186,14 @@ class Prefs(private val ctx: Context) {
     val hasBackground: Boolean get() = backgroundFile(ctx).exists()
 
     companion object {
+        /** Kunci yang ikut dicadangkan; kunci lain diabaikan saat memulihkan. */
+        val BACKUP_KEYS = setOf(
+            "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
+            "key_height", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
+            "learn_words", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
+            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text",
+        )
+
         fun backgroundFile(ctx: Context): File = File(ctx.filesDir, "keyboard_bg.jpg")
     }
 }

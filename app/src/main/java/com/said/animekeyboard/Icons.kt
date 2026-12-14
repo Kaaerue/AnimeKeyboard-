@@ -12,7 +12,7 @@ import kotlin.math.sin
 
 enum class Icon {
     SHIFT, CAPS, BACKSPACE, ENTER, SEARCH, SEND, GO, NEXT, DONE,
-    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN,
+    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, ONE_HAND, ARROW_L, ARROW_R, EXPAND,
 }
 
 /**
@@ -176,6 +176,24 @@ object Icons {
                 lineTo(18f, 13.5f); lineTo(6f, 13.5f); lineTo(9f, 10f); close()
             },
             shape { moveTo(12f, 13.5f); lineTo(12f, 21f) },
+        )
+
+        // ponsel dengan panah geser: mode satu tangan
+        m[Icon.ONE_HAND] = listOf(
+            shape {
+                moveTo(7.5f, 3f); lineTo(16.5f, 3f); lineTo(16.5f, 21f); lineTo(7.5f, 21f); close()
+            },
+            shape { moveTo(13.5f, 9f); lineTo(10.5f, 12f); lineTo(13.5f, 15f) },
+        )
+
+        m[Icon.ARROW_L] = listOf(shape { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) })
+        m[Icon.ARROW_R] = listOf(shape { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) })
+
+        m[Icon.EXPAND] = listOf(
+            shape { moveTo(4f, 10f); lineTo(4f, 4f); lineTo(10f, 4f) },
+            shape { moveTo(14f, 4f); lineTo(20f, 4f); lineTo(20f, 10f) },
+            shape { moveTo(20f, 14f); lineTo(20f, 20f); lineTo(14f, 20f) },
+            shape { moveTo(10f, 20f); lineTo(4f, 20f); lineTo(4f, 14f) },
         )
 
         m[Icon.SPACE] = listOf(
