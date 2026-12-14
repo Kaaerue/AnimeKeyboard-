@@ -14,6 +14,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.abs
 
 /** Keyboard yang digambar manual di Canvas: QWERTY, simbol, dan simbol Jepang. */
 class KeyboardView(context: Context) : View(context) {
@@ -23,6 +24,8 @@ class KeyboardView(context: Context) : View(context) {
         fun onDelete()
         fun onEnter()
         fun onSpace()
+        fun onCursorMove(steps: Int)
+        fun onDeleteWord()
     }
 
     private enum class Mode { LETTERS, SYM1, SYM2 }
@@ -56,6 +59,9 @@ class KeyboardView(context: Context) : View(context) {
 
         private const val LONG_PRESS_MS = 380L
         private const val REPEAT_DELAY_MS = 45L
+        private const val SWIPE_START_DP = 18f
+        private const val SWIPE_SPACE_STEP_DP = 11f
+        private const val SWIPE_DELETE_STEP_DP = 40f
     }
 
     var listener: Listener? = null
@@ -114,6 +120,10 @@ class KeyboardView(context: Context) : View(context) {
 
     private val pressed = HashMap<Int, Key>()
     private val consumed = HashSet<Int>()
+
+    // geser di spasi (pindah kursor) dan di tombol hapus (hapus per kata)
+    private val swipeStart = HashMap<Int, Float>()
+    private val swipeAnchor = HashMap<Int, Float>()
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -314,7 +324,7 @@ class KeyboardView(context: Context) : View(context) {
             )
         } else {
             val label = when {
-                k.code == CODE_SPACE -> spaceLabel
+                k.code == CODE_SPACE -> if (isCursorSwiping()) "‹   ›" else spaceLabel
                 k.isLetter && shift != Shift.OFF -> k.label.uppercase()
                 else -> k.label
             }
@@ -382,11 +392,13 @@ class KeyboardView(context: Context) : View(context) {
         playSound(k)
         when {
             k.code == CODE_DELETE -> {
+                swipeStart[id] = x
                 listener?.onDelete()
                 consumed.add(id)
                 repeatId = id
                 handler.postDelayed(repeatRunnable, LONG_PRESS_MS)
             }
+            k.code == CODE_SPACE -> swipeStart[id] = x
             k.alt != null -> {
                 longPressId = id
                 handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
@@ -395,7 +407,51 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
+    private fun isCursorSwiping(): Boolean =
+        swipeAnchor.keys.any { pressed[it]?.code == CODE_SPACE }
+
+    /** Tangani geser horizontal di spasi/hapus. True kalau sentuhan ini sedang dipakai untuk geser. */
+    private fun handleSwipe(id: Int, x: Float): Boolean {
+        val start = swipeStart[id] ?: return false
+        val code = pressed[id]?.code ?: return false
+        val existing = swipeAnchor[id]
+        val anchor: Float
+        if (existing == null) {
+            val dx = x - start
+            val started = when (code) {
+                CODE_SPACE -> abs(dx) >= dpF(SWIPE_START_DP)
+                CODE_DELETE -> dx <= -dpF(SWIPE_START_DP)
+                else -> false
+            }
+            if (!started) return false
+            anchor = start
+            swipeAnchor[id] = start
+            consumed.add(id)
+            if (id == repeatId) {
+                repeatId = -1
+                handler.removeCallbacks(repeatRunnable)
+            }
+            invalidate()
+        } else {
+            anchor = existing
+        }
+        val step = dpF(if (code == CODE_SPACE) SWIPE_SPACE_STEP_DP else SWIPE_DELETE_STEP_DP)
+        val steps = ((x - anchor) / step).toInt()
+        if (steps != 0) {
+            swipeAnchor[id] = anchor + steps * step
+            if (code == CODE_SPACE) {
+                listener?.onCursorMove(steps)
+                buzz()
+            } else if (steps < 0) {
+                repeat(-steps) { listener?.onDeleteWord() }
+                buzz()
+            }
+        }
+        return true
+    }
+
     private fun move(id: Int, x: Float, y: Float) {
+        if (handleSwipe(id, x)) return
         if (id in consumed) return
         val old = pressed[id] ?: return
         val nk = keyAt(x, y) ?: return
@@ -411,6 +467,8 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun release(id: Int, commitIt: Boolean) {
         val k = pressed.remove(id)
+        swipeStart.remove(id)
+        swipeAnchor.remove(id)
         if (id == repeatId) {
             repeatId = -1
             handler.removeCallbacks(repeatRunnable)
@@ -488,6 +546,8 @@ class KeyboardView(context: Context) : View(context) {
         handler.removeCallbacks(longPressRunnable)
         pressed.clear()
         consumed.clear()
+        swipeStart.clear()
+        swipeAnchor.clear()
         repeatId = -1
         longPressId = -1
     }

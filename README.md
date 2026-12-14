@@ -25,13 +25,15 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - Halaman simbol biasa dan simbol Jepang (`、。「」『』ー〜 ♡ ★ ♪`)
 - Mode **ひらがな / カタカナ**: ketik romaji, langsung jadi kana
 - Saran kata bahasa Inggris dan Indonesia, plus koreksi otomatis yang bisa dimatikan. Kalau salah koreksi, tekan backspace sekali untuk membatalkan
+- **Kamus pribadi**: kata yang sering kamu ketik (nama, slang, istilah kuliah) ikut muncul di saran, paling depan. Bisa dilihat, dihapus satu per satu, atau dikosongkan dari pengaturan
+- **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
 - Di mode kana, muncul saran kanji dari kamus kecil bawaan, misalnya `arigatou` jadi 有難う
 
 ### Panel ekstra
 - **Emoji** per kategori, lengkap dengan riwayat terbaru. Emoji yang tidak didukung perangkat disaring otomatis
 - **Kaomoji** dalam 7 kategori
 - **Frasa anime**, dan kamu bisa menambah frasa sendiri
-- **Riwayat clipboard**, 20 salinan terakhir
+- **Riwayat clipboard**, 20 salinan terakhir, dengan ikon pin untuk menyematkan teks yang sering dipakai
 - **Gaya teks**: Fullwidth, Small caps, Script, Bubble, Monospace, UwU speak, dan Sparkle
 
 ### Tampilan dan suara
@@ -85,15 +87,16 @@ Semua kode ada di `app/src/main/java/com/said/animekeyboard/`.
 | `ExtrasPanel.kt` | Panel emoji, kaomoji, frasa, clipboard, dan gaya teks |
 | `RomajiConverter.kt` | Konversi romaji ke kana |
 | `Suggester.kt` | Saran kata, koreksi, dan kanji (kamus di `res/raw/words_*.txt`) |
+| `UserDict.kt` | Kamus pribadi dari kata yang sering diketik |
 | `EmojiData.kt` | Daftar emoji dan penyaringan glyph |
 | `KeySounds.kt` | Pembuat dan pemutar suara tombol |
 | `Icons.kt` | Ikon vektor yang digambar dengan Canvas |
 | `TextStyles.kt` | Pengubah gaya teks |
 | `Themes.kt`, `Prefs.kt` | Tema (termasuk kustom) dan pengaturan |
-| `SettingsActivity.kt` | Layar pengaturan dan editor tema |
+| `SettingsActivity.kt` | Layar pengaturan, status pemasangan, editor tema, dan kelola kamus pribadi |
 
 ## Privasi
 
 - Tidak meminta izin internet, jadi tidak ada data yang keluar dari perangkat.
-- Riwayat clipboard hanya ada di memori dan hilang saat keyboard dihentikan. Teks yang ditandai sensitif oleh aplikasi lain tidak disimpan.
-- Saran kata tidak belajar dari ketikanmu, dan mati sendiri di kolom password, email, URL, dan terminal.
+- Riwayat clipboard hanya ada di memori dan hilang saat keyboard dihentikan. Yang disimpan di perangkat hanya item yang kamu sematkan, sampai kamu melepasnya. Teks yang ditandai sensitif oleh aplikasi lain tidak ditangkap.
+- Kamus pribadi disimpan di file lokal milik aplikasi dan tidak pernah dikirim ke mana pun. Fitur ini mati sendiri di kolom password, email, URL, dan terminal, bisa dimatikan, dan isinya bisa dihapus kapan saja.

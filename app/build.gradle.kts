@@ -11,8 +11,8 @@ android {
         applicationId = "com.said.animekeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // Signing: pakai kunci sendiri dari environment (GitHub Secrets) kalau ada,

@@ -1,6 +1,7 @@
 package com.said.animekeyboard
 
 import android.content.Context
+import org.json.JSONArray
 import java.io.File
 
 class Prefs(private val ctx: Context) {
@@ -60,6 +61,23 @@ class Prefs(private val ctx: Context) {
     var autocorrect: Boolean
         get() = sp.getBoolean("autocorrect", false)
         set(v) = sp.edit().putBoolean("autocorrect", v).apply()
+
+    /** Belajar dari kata yang kamu ketik (disimpan lokal, bisa dihapus). */
+    var learnWords: Boolean
+        get() = sp.getBoolean("learn_words", true)
+        set(v) = sp.edit().putBoolean("learn_words", v).apply()
+
+    // ------------------------------------------------------------ clipboard
+
+    /** Item clipboard yang disematkan; disimpan di perangkat sampai kamu melepasnya. */
+    var pinnedClips: List<String>
+        get() = try {
+            val a = JSONArray(sp.getString("pinned_clips", "[]") ?: "[]")
+            List(a.length()) { a.getString(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(v) = sp.edit().putString("pinned_clips", JSONArray(v).toString()).apply()
 
     // ---------------------------------------------------------------- emoji
 

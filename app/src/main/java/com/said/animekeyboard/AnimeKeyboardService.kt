@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import kotlin.math.abs
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -29,6 +30,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     private lateinit var prefs: Prefs
     private lateinit var keySounds: KeySounds
+    private lateinit var userDict: UserDict
     private lateinit var root: LinearLayout
     private lateinit var themedBg: ThemedBackground
     private lateinit var keyboard: KeyboardView
@@ -66,6 +68,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         super.onCreate()
         prefs = Prefs(this)
         keySounds = KeySounds(this)
+        userDict = UserDict(this)
         Suggester.load(this)
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.addPrimaryClipChangedListener(clipListener)
@@ -74,6 +77,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     override fun onDestroy() {
         clipboard?.removePrimaryClipChangedListener(clipListener)
         if (::keySounds.isInitialized) keySounds.release()
+        if (::userDict.isInitialized) userDict.save()
         super.onDestroy()
     }
 
@@ -164,6 +168,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         romaji.reset()
         resetKanaTracking()
         undoCorrection = null
+        userDict.save()
         if (ready()) hidePanel()
     }
 
@@ -202,6 +207,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         keyboard.hapticOn = prefs.haptic
         keyboard.spaceLabel = spaceLabelFor(kana)
         keySounds.configure(prefs.soundPack, prefs.soundVolume)
+        userDict.reloadIfClean()
 
         panel.applyTheme(t, bmp != null)
         updateToolbar()
@@ -382,10 +388,32 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return emptyList()
         val word = Suggester.trailingWord(before)
         if (word.isEmpty()) return emptyList()
-        return Suggester.suggest(word, prefs.suggestLang, 3).map { cand ->
+        // kata pribadi (yang sering kamu ketik) didahulukan, sisanya dari kamus bawaan
+        val mine = if (prefs.learnWords) userDict.suggest(word, 2) else emptyList()
+        val base = Suggester.suggest(word, prefs.suggestLang, 3)
+        val seen = HashSet<String>()
+        val merged = ArrayList<String>()
+        for (c in mine + base) {
+            if (seen.add(c.lowercase())) merged.add(c)
+            if (merged.size >= 3) break
+        }
+        return merged.map { cand ->
             val cased = Suggester.applyCase(word, cand)
             cased to { replaceWord(word.length, "$cased ") }
         }
+    }
+
+    /** Catat kata yang baru selesai diketik ke kamus pribadi (tidak di kolom password/email/URL). */
+    private fun learnWord() {
+        if (!prefs.learnWords || !prefs.suggestOn || !suggestAllowed || kana != Kana.OFF) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return
+        val word = Suggester.trailingWord(before)
+        if (word.length < 3 || word.length > 24 || !word.all { it.isLetter() }) return
+        val rest = before.substring(0, before.length - word.length).trimEnd()
+        val sentenceStart = rest.isEmpty() || rest.last() in ".!?\n"
+        val cap = !sentenceStart && word[0].isUpperCase() && word.drop(1).any { it.isLowerCase() }
+        userDict.learn(word, cap)
     }
 
     private fun replaceWord(deleteLen: Int, text: String) {
@@ -429,6 +457,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return false
         val word = Suggester.trailingWord(before)
         if (word.length < 4 || word[0].isUpperCase() || !word.all { it.isLetter() }) return false
+        if (userDict.knows(word)) return false
         val fix = Suggester.correct(word, prefs.suggestLang) ?: return false
         val cased = Suggester.applyCase(word, fix)
         ic.beginBatchEdit()
@@ -548,6 +577,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         }
         flushRomaji()
         resetKanaTracking()
+        if (text.length == 1 && !text[0].isLetterOrDigit()) learnWord()
         ic.commitText(if (kana != Kana.OFF) kanaPunctuation(text) else text, 1)
         updateAutoCaps()
         updateSuggestions()
@@ -586,15 +616,51 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     override fun onSpace() {
         flushRomaji()
         val corrected = kana == Kana.OFF && suggestAllowed && prefs.autocorrect && tryAutocorrect()
-        if (!corrected) undoCorrection = null
+        if (!corrected) {
+            undoCorrection = null
+            learnWord()
+        }
         currentInputConnection?.commitText(" ", 1)
         resetKanaTracking()
         updateAutoCaps()
         updateSuggestions()
     }
 
+    /** Geser di spasi: pindahkan kursor ke kiri (negatif) atau kanan (positif). */
+    override fun onCursorMove(steps: Int) {
+        if (steps == 0) return
+        flushRomaji()
+        resetKanaTracking()
+        undoCorrection = null
+        val key = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        repeat(abs(steps)) { sendDownUpKeyEvents(key) }
+        updateAutoCaps()
+        updateSuggestions()
+    }
+
+    /** Geser kiri di tombol hapus: hapus satu kata sebelum kursor. */
+    override fun onDeleteWord() {
+        val ic = currentInputConnection ?: return
+        flushRomaji()
+        resetKanaTracking()
+        undoCorrection = null
+        if (!ic.getSelectedText(0).isNullOrEmpty()) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        } else {
+            val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+            var i = before.length
+            while (i > 0 && before[i - 1].isWhitespace()) i--
+            while (i > 0 && !before[i - 1].isWhitespace()) i--
+            val n = before.length - i
+            if (n > 0) ic.deleteSurroundingText(n, 0)
+        }
+        updateAutoCaps()
+        updateSuggestions()
+    }
+
     override fun onEnter() {
         flushRomaji()
+        learnWord()
         resetKanaTracking()
         undoCorrection = null
         val info = currentInputEditorInfo
@@ -641,6 +707,22 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     override fun clipboardItems(): List<String> = clips.toList()
 
+    override fun pinnedClips(): List<String> = prefs.pinnedClips
+
+    override fun togglePin(text: String) {
+        val pinned = prefs.pinnedClips.toMutableList()
+        if (pinned.remove(text)) {
+            // dilepas: kembali ke riwayat biasa
+            clips.remove(text)
+            clips.add(0, text)
+        } else {
+            pinned.add(0, text)
+            while (pinned.size > 30) pinned.removeAt(pinned.lastIndex)
+            clips.remove(text)
+        }
+        prefs.pinnedClips = pinned
+    }
+
     override fun clearClipboard() {
         clips.clear()
     }
@@ -667,6 +749,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         ) return
         val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
         if (text.isEmpty() || text.length > 2000) return
+        if (text in prefs.pinnedClips) return
         clips.remove(text)
         clips.add(0, text)
         while (clips.size > 20) clips.removeAt(clips.lastIndex)

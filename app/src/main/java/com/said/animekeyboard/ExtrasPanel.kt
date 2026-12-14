@@ -27,6 +27,8 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
         fun onDelete()
         fun onSpace()
         fun clipboardItems(): List<String>
+        fun pinnedClips(): List<String>
+        fun togglePin(text: String)
         fun clearClipboard()
         fun customPhrases(): List<String>
         fun recentEmoji(): List<String>
@@ -222,11 +224,12 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
     }
 
     private fun renderClipboard() {
+        val pinned = host.pinnedClips()
         val items = host.clipboardItems()
-        if (items.isEmpty()) {
+        if (items.isEmpty() && pinned.isEmpty()) {
             content.addView(
                 TextView(context).apply {
-                    text = "Belum ada yang disalin.\nSalin teks di aplikasi lain, nanti muncul di sini."
+                    text = "Belum ada yang disalin.\nSalin teks di aplikasi lain, nanti muncul di sini.\nKetuk ikon pin untuk menyematkan."
                     textSize = 14f
                     gravity = Gravity.CENTER
                     setTextColor(onBgHint)
@@ -236,19 +239,52 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
             )
             return
         }
-        val clear = chip("Hapus semua", 13f) {
-            host.clearClipboard()
-            render()
+        if (pinned.isNotEmpty()) {
+            content.addView(header("Disematkan"))
+            for (text in pinned) content.addView(clipRow(text, true))
         }
-        content.addView(clear, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) })
-        for (text in items) {
-            val card = chip(text, 14f) { host.insertText(text) }.apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                maxLines = 3
-                ellipsize = TextUtils.TruncateAt.END
+        if (items.isNotEmpty()) {
+            val top = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            content.addView(card, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(8), dp(3), dp(8), dp(3)) })
+            top.addView(header("Terbaru"), LinearLayout.LayoutParams(0, WRAP, 1f))
+            top.addView(
+                chip("Hapus riwayat", 12f) {
+                    host.clearClipboard()
+                    render()
+                },
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(dp(8), dp(4), dp(8), 0) },
+            )
+            content.addView(top, LinearLayout.LayoutParams(MATCH, WRAP))
+            for (text in items) content.addView(clipRow(text, false))
         }
+    }
+
+    /** Satu baris clipboard: teks (ketuk untuk menempel) dan tombol pin. */
+    private fun clipRow(text: String, pinned: Boolean): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val card = chip(text, 14f) { host.insertText(text) }.apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        row.addView(card, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val pin = IconView(context, Icon.PIN).apply {
+            tint = if (pinned) theme.accent else theme.hint
+            filled = pinned
+            background = chipBackground()
+            setOnClickListener {
+                host.togglePin(text)
+                render()
+            }
+        }
+        row.addView(pin, LinearLayout.LayoutParams(dp(44), MATCH).apply { leftMargin = dp(6) })
+        row.layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(8), dp(3), dp(8), dp(3)) }
+        return row
     }
 
     private fun renderStyles() {

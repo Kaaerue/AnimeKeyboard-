@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,7 +12,10 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
@@ -23,8 +27,8 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -37,104 +41,165 @@ class SettingsActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var col: LinearLayout
+    private lateinit var target: LinearLayout
     private lateinit var previewSounds: KeySounds
     private val handler = Handler(Looper.getMainLooper())
 
     private val pickImageCode = 1001
+
+    // palet layar pengaturan
     private val accent = 0xFFFF6FA0.toInt()
+    private val bgColor = 0xFFFFF7FA.toInt()
+    private val ink = 0xFF2B2230.toInt()
+    private val sub = 0xFF8A7D88.toInt()
+    private val hair = 0xFFF3E4EB.toInt()
+    private val soft = 0xFFFFE6EF.toInt()
 
     private var refreshSwatches: () -> Unit = {}
     private var refreshEditor: () -> Unit = {}
+    private val setupRefresh = ArrayList<() -> Unit>()
+    private var dictSummary: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         previewSounds = KeySounds(this)
+        window.navigationBarColor = bgColor
 
         col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(32))
+            setPadding(dp(16), dp(12), dp(16), dp(36))
         }
-        setContentView(ScrollView(this).apply { addView(col) })
+        target = col
+        setContentView(
+            ScrollView(this).apply {
+                setBackgroundColor(bgColor)
+                isVerticalScrollBarEnabled = false
+                addView(col)
+            },
+        )
 
-        title("Anime Keyboard ✧")
-        body("Keyboard bertema anime dengan emoji, kaomoji, mode hiragana/katakana, saran kata, dan tema kustom.")
+        buildHero()
 
         section("Pasang keyboard")
-        button("1. Aktifkan keyboard") {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        }
-        button("2. Pilih Anime Keyboard") {
-            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-        }
-        val tryField = EditText(this).apply {
-            hint = "Coba ketik di sini…"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        }
-        col.addView(tryField, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        buildSetup()
 
         section("Tema")
-        buildThemePicker()
-
-        section("Tema kustom")
-        body("Ketuk warna untuk mengubahnya. Perubahan pertama menyalin tema yang sedang dipilih jadi titik awal.")
-        buildThemeEditor()
+        buildThemeCard()
 
         section("Tombol")
-        switchRow("Getar saat mengetik", prefs.haptic) { prefs.haptic = it }
-        switchRow("Baris angka di atas", prefs.numberRow) { prefs.numberRow = it }
-        switchRow("Efek pop saat tombol ditekan", prefs.popEffect) { prefs.popEffect = it }
+        switchRow("Getar saat mengetik", null, prefs.haptic) { prefs.haptic = it }
+        switchRow("Baris angka di atas", "Tampilkan 1 sampai 0 di atas huruf", prefs.numberRow) { prefs.numberRow = it }
+        switchRow("Efek pop", "Huruf membesar sebentar saat ditekan", prefs.popEffect) { prefs.popEffect = it }
         seekRow("Tinggi tombol", 40, 64, prefs.keyHeight, " dp") { prefs.keyHeight = it }
 
         section("Suara tombol")
-        chipGroup(KeySounds.packs, prefs.soundPack) { id ->
+        chipGroupRow("Jenis suara", KeySounds.packs, prefs.soundPack) { id ->
             prefs.soundPack = id
             previewSounds.configure(id, prefs.soundVolume)
             handler.postDelayed({ previewSounds.play(KeySounds.Kind.NORMAL) }, 450)
         }
-        seekRow("Volume suara", 10, 100, prefs.soundVolume, " %") {
+        seekRow("Volume", 10, 100, prefs.soundVolume, " %") {
             prefs.soundVolume = it
             previewSounds.configure(prefs.soundPack, it)
         }
 
         section("Saran kata")
-        switchRow("Tampilkan saran kata", prefs.suggestOn) { prefs.suggestOn = it }
-        body("Bahasa saran")
-        chipGroup(
+        switchRow("Tampilkan saran kata", "Muncul di atas keyboard saat mengetik", prefs.suggestOn) { prefs.suggestOn = it }
+        chipGroupRow(
+            "Bahasa saran",
             listOf("both" to "Inggris + Indonesia", "en" to "Inggris", "id" to "Indonesia"),
             prefs.suggestLang,
         ) { prefs.suggestLang = it }
-        switchRow("Koreksi otomatis (saat spasi)", prefs.autocorrect) { prefs.autocorrect = it }
-        body("Di mode ひらがな, saran berisi kanji dari kamus kecil bawaan. Backspace tepat setelah koreksi akan membatalkannya.")
+        switchRow(
+            "Koreksi otomatis",
+            "Diperbaiki saat spasi. Backspace langsung membatalkan",
+            prefs.autocorrect,
+        ) { prefs.autocorrect = it }
+
+        section("Kamus pribadi")
+        switchRow(
+            "Belajar dari ketikanmu",
+            "Kata yang sering kamu ketik, misalnya nama atau slang, ikut muncul di saran. Disimpan di perangkat saja",
+            prefs.learnWords,
+        ) { prefs.learnWords = it }
+        val dictRow = linkRow("Kata tersimpan", "") { showWords() }
+        dictSummary = dictRow
+        refreshDict()
+        target.addView(
+            pill("Hapus semua kata", false) {
+                AlertDialog.Builder(this)
+                    .setTitle("Hapus semua kata?")
+                    .setMessage("Kamus pribadi dikosongkan. Saran dari kamus bawaan tidak terpengaruh.")
+                    .setPositiveButton("Hapus") { _, _ ->
+                        UserDict(this).clear()
+                        refreshDict()
+                        toast("Kamus pribadi dikosongkan")
+                    }
+                    .setNegativeButton("Batal", null)
+                    .show()
+            },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(6) },
+        )
 
         section("Gambar latar")
-        body("Pilih gambar sendiri (misalnya wallpaper anime favoritmu). Gambar disimpan di dalam aplikasi.")
-        button("Pilih gambar latar") { pickImage() }
-        button("Hapus gambar latar") {
-            Prefs.backgroundFile(this).delete()
-            toast("Gambar latar dihapus")
-        }
+        note("Pakai gambar sendiri, misalnya wallpaper anime favoritmu. Gambar disimpan di dalam aplikasi.")
+        val bgButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bgButtons.addView(
+            pill("Pilih gambar", true) { pickImage() },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) },
+        )
+        bgButtons.addView(
+            pill("Hapus", false) {
+                Prefs.backgroundFile(this).delete()
+                toast("Gambar latar dihapus")
+            },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) },
+        )
+        target.addView(bgButtons, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         seekRow("Gelapkan latar", 0, 80, prefs.bgDim, " %") { prefs.bgDim = it }
 
         section("Frasa kustom")
-        body("Satu frasa per baris. Muncul di tab Frasa pada keyboard.")
+        note("Satu frasa per baris. Muncul di tab Frasa pada keyboard.")
         val phrases = EditText(this).apply {
             setText(prefs.customPhrases)
             hint = "contoh: Otsukaresama desu!"
+            setHintTextColor(sub)
+            setTextColor(ink)
+            textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3
             gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(bgColor, 14f, hair)
             doAfterTextChanged { prefs.customPhrases = it?.toString().orEmpty() }
         }
-        col.addView(phrases, LinearLayout.LayoutParams(MATCH, WRAP))
+        target.addView(phrases, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
-        section("Catatan")
-        body(
-            "Riwayat clipboard dan emoji terbaru: clipboard hanya di memori (hilang kalau keyboard dihentikan) " +
-                "dan teks yang ditandai sensitif tidak disimpan. Saran kata tidak belajar dari ketikanmu, " +
-                "dan tidak aktif di kolom password, email, URL, atau terminal.\n\n" +
-                "Tab Gaya mengubah teks yang diseleksi, atau satu baris sebelum kursor.",
+        section("Tips")
+        tip("Geser di spasi", "Pindahkan kursor ke kiri atau kanan.")
+        tip("Geser kiri di tombol hapus", "Hapus satu kata setiap geseran.")
+        tip("Tekan lama huruf baris atas", "Mengetik angka, kalau baris angka dimatikan.")
+        tip("Backspace setelah koreksi", "Membatalkan koreksi otomatis.")
+        tip("Tab Gaya", "Mengubah teks yang diseleksi, atau satu baris sebelum kursor.")
+        tip("Ikon pin di tab Klip", "Menyematkan teks yang sering dipakai supaya tidak hilang.")
+
+        section("Privasi")
+        note(
+            "Tidak ada izin internet, jadi tidak ada data yang keluar dari perangkat.\n\n" +
+                "Riwayat clipboard hanya di memori. Hanya item yang kamu sematkan yang disimpan di perangkat, " +
+                "sampai kamu melepasnya. Teks yang ditandai sensitif oleh aplikasi lain tidak ditangkap.\n\n" +
+                "Kamus pribadi disimpan lokal, tidak aktif di kolom password, email, URL, dan terminal, " +
+                "dan bisa dihapus kapan saja dari sini.",
         )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        for (r in setupRefresh) r()
+        refreshDict()
+        refreshSwatches()
+        refreshEditor()
     }
 
     override fun onDestroy() {
@@ -143,79 +208,175 @@ class SettingsActivity : Activity() {
         super.onDestroy()
     }
 
-    // ------------------------------------------------------------- UI helpers
+    // ------------------------------------------------------------ gaya dasar
 
-    private fun title(text: String) {
+    private fun rounded(color: Int, radiusDp: Float, stroke: Int? = null, strokeDp: Int = 1): GradientDrawable =
+        GradientDrawable().apply {
+            cornerRadius = dpF(radiusDp)
+            setColor(color)
+            if (stroke != null) setStroke(dp(strokeDp), stroke)
+        }
+
+    private fun ripple(base: Drawable): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x30FF6FA0), base, null)
+
+    private fun label(text: String, sizeSp: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = sizeSp
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+        }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private fun states(on: Int, off: Int) = ColorStateList(
+        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+        intArrayOf(on, off),
+    )
+
+    // --------------------------------------------------------------- kerangka
+
+    private fun buildHero() {
+        val box = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFFFF6FA0.toInt(), 0xFFFF93B8.toInt(), 0xFFB794F6.toInt()),
+            ).apply { cornerRadius = dpF(26f) }
+            setPadding(dp(22), dp(24), dp(22), dp(24))
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label("Anime Keyboard", 28f, Color.WHITE, true))
+        texts.addView(
+            label("Emoji, kaomoji, mode ひらがな, saran kata, dan tema buatanmu sendiri.", 14f, withAlpha(Color.WHITE, 230), false)
+                .apply { setPadding(0, dp(6), dp(48), 0) },
+        )
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (e: Exception) {
+            null
+        }
+        if (!version.isNullOrEmpty()) {
+            texts.addView(
+                label("Versi $version", 12f, Color.WHITE, true).apply {
+                    setPadding(dp(12), dp(5), dp(12), dp(5))
+                    background = rounded(withAlpha(Color.WHITE, 60), 12f)
+                },
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) },
+            )
+        }
+        box.addView(texts, FrameLayout.LayoutParams(MATCH, WRAP))
+        box.addView(
+            IconView(this, Icon.SPARKLE).apply {
+                tint = withAlpha(Color.WHITE, 235)
+                iconSizeDp = 34f
+            },
+            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END),
+        )
+        col.addView(box, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    /** Judul kelompok di atas kartu, lalu kartu baru jadi tempat baris berikutnya. */
+    private fun section(title: String) {
         col.addView(
             TextView(this).apply {
-                this.text = text
-                textSize = 26f
+                text = title.uppercase()
+                textSize = 12f
+                setTextColor(sub)
                 setTypeface(typeface, Typeface.BOLD)
+                letterSpacing = 0.08f
+                setPadding(dp(8), dp(24), dp(8), dp(8))
             },
         )
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.WHITE, 20f, hair)
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+        }
+        col.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
+        target = card
     }
 
-    private fun section(text: String) {
-        col.addView(
-            TextView(this).apply {
-                this.text = text
-                textSize = 16f
-                setTextColor(accent)
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, dp(24), 0, dp(6))
-            },
-        )
+    private fun addRow(v: View, into: LinearLayout = target) {
+        if (into.childCount > 0) {
+            into.addView(
+                View(this).apply { setBackgroundColor(hair) },
+                LinearLayout.LayoutParams(MATCH, dp(1)),
+            )
+        }
+        into.addView(v, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
-    private fun body(text: String) {
-        col.addView(
-            TextView(this).apply {
-                this.text = text
-                textSize = 14f
-                setPadding(0, 0, 0, dp(6))
-            },
-        )
-    }
-
-    private fun button(label: String, onClick: () -> Unit) {
-        col.addView(
-            Button(this).apply {
-                text = label
-                isAllCaps = false
-                setOnClickListener { onClick() }
-            },
+    private fun note(text: String) {
+        target.addView(
+            label(text, 13f, sub, false).apply { setPadding(0, dp(10), 0, dp(4)) },
             LinearLayout.LayoutParams(MATCH, WRAP),
         )
     }
 
-    private fun switchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
-        col.addView(
-            Switch(this).apply {
-                text = label
-                textSize = 15f
-                isChecked = value
-                setPadding(0, dp(8), 0, dp(8))
-                setOnCheckedChangeListener { _, checked -> onChange(checked) }
-            },
-            LinearLayout.LayoutParams(MATCH, WRAP),
-        )
+    private fun tip(title: String, desc: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(11), 0, dp(11))
+        }
+        box.addView(label(title, 14f, ink, true))
+        box.addView(label(desc, 13f, sub, false).apply { setPadding(0, dp(2), 0, 0) })
+        addRow(box)
+    }
+
+    private fun pill(text: String, filled: Boolean, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (filled) Color.WHITE else accent)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = ripple(rounded(if (filled) accent else soft, 14f))
+            setOnClickListener { onClick() }
+        }
+
+    private fun switchRow(title: String, subtitle: String?, value: Boolean, onChange: (Boolean) -> Unit) {
+        val sw = Switch(this).apply {
+            isChecked = value
+            thumbTintList = states(Color.WHITE, Color.WHITE)
+            trackTintList = states(accent, 0xFFD9CFD5.toInt())
+            setOnCheckedChangeListener { _, checked -> onChange(checked) }
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label(title, 15f, ink, true))
+        if (subtitle != null) texts.addView(label(subtitle, 12f, sub, false).apply { setPadding(0, dp(2), 0, 0) })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+            setOnClickListener { sw.toggle() }
+        }
+        row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(12) })
+        row.addView(sw)
+        addRow(row)
     }
 
     private fun seekRow(
-        label: String, lo: Int, hi: Int, value: Int, suffix: String, onChange: (Int) -> Unit,
+        title: String, lo: Int, hi: Int, value: Int, suffix: String, onChange: (Int) -> Unit,
     ) {
-        val caption = TextView(this).apply {
-            textSize = 15f
-            text = "$label: $value$suffix"
-            setPadding(0, dp(10), 0, 0)
+        val valueView = label("$value$suffix", 14f, accent, true)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        head.addView(label(title, 15f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(valueView)
         val seek = SeekBar(this).apply {
             max = hi - lo
             progress = value - lo
+            progressTintList = ColorStateList.valueOf(accent)
+            thumbTintList = ColorStateList.valueOf(accent)
+            progressBackgroundTintList = ColorStateList.valueOf(0xFFEBD9E2.toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = p + lo
-                    caption.text = "$label: $v$suffix"
+                    valueView.text = "$v$suffix"
                     if (fromUser) onChange(v)
                 }
 
@@ -223,12 +384,19 @@ class SettingsActivity : Activity() {
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         }
-        col.addView(caption)
-        col.addView(seek, LinearLayout.LayoutParams(MATCH, WRAP))
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        box.addView(head)
+        box.addView(seek, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        addRow(box)
     }
 
-    /** Deretan pilihan (satu terpilih) berbentuk chip. */
-    private fun chipGroup(options: List<Pair<String, String>>, current: String, onSelect: (String) -> Unit) {
+    /** Judul + deretan pilihan (satu terpilih) berbentuk chip. */
+    private fun chipGroupRow(
+        title: String, options: List<Pair<String, String>>, current: String, onSelect: (String) -> Unit,
+    ) {
         val flow = FlowLayout(this).apply {
             hGap = dp(8)
             vGap = dp(8)
@@ -239,17 +407,14 @@ class SettingsActivity : Activity() {
         fun refresh() {
             for ((tv, id) in views) {
                 val on = id == selected
-                tv.setTextColor(if (on) Color.WHITE else 0xFF333333.toInt())
-                tv.background = GradientDrawable().apply {
-                    cornerRadius = dpF(16f)
-                    setColor(if (on) accent else 0xFFEDEDED.toInt())
-                }
+                tv.setTextColor(if (on) Color.WHITE else ink)
+                tv.background = rounded(if (on) accent else bgColor, 16f, if (on) accent else hair)
             }
         }
 
-        for ((id, label) in options) {
+        for ((id, text) in options) {
             val tv = TextView(this).apply {
-                text = label
+                this.text = text
                 textSize = 14f
                 setPadding(dp(14), dp(8), dp(14), dp(8))
                 setOnClickListener {
@@ -262,14 +427,146 @@ class SettingsActivity : Activity() {
             flow.addView(tv)
         }
         refresh()
-        col.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        box.addView(label(title, 15f, ink, true))
+        box.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        addRow(box)
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    /** Baris yang bisa diketuk dengan panah di kanan. Mengembalikan TextView ringkasan di kanan. */
+    private fun linkRow(title: String, summary: String, onClick: () -> Unit): TextView {
+        val summaryView = label(summary, 13f, accent, true)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, dp(14))
+            background = ripple(transparent())
+            setOnClickListener { onClick() }
+        }
+        row.addView(label(title, 15f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        row.addView(summaryView)
+        row.addView(label("  ›", 18f, sub, true))
+        addRow(row)
+        return summaryView
+    }
+
+    private fun transparent(): Drawable = ColorDrawable(Color.TRANSPARENT)
+
+    // -------------------------------------------------------- pasang keyboard
+
+    private fun isKeyboardEnabled(): Boolean {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        return imm.enabledInputMethodList.any { it.packageName == packageName }
+    }
+
+    private fun isKeyboardSelected(): Boolean {
+        val cur = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        return cur != null && cur.startsWith("$packageName/")
+    }
+
+    private fun buildSetup() {
+        fun step(
+            number: Int, title: String, doneDesc: String, todoDesc: String, button: String,
+            done: () -> Boolean, action: () -> Unit,
+        ) {
+            val badge = TextView(this).apply {
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            val titleView = label(title, 15f, ink, true)
+            val descView = label("", 12f, sub, false).apply { setPadding(0, dp(2), 0, 0) }
+            val action1 = pill(button, true) { action() }.apply {
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                textSize = 13f
+            }
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(titleView)
+            texts.addView(descView)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, dp(12))
+            }
+            row.addView(badge, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(12) })
+            row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+            row.addView(action1)
+            addRow(row)
+
+            setupRefresh.add {
+                val ok = done()
+                badge.text = if (ok) "✓" else number.toString()
+                badge.setTextColor(if (ok) Color.WHITE else accent)
+                badge.background = if (ok) rounded(accent, 16f) else rounded(soft, 16f)
+                descView.text = if (ok) doneDesc else todoDesc
+                action1.visibility = if (ok) View.GONE else View.VISIBLE
+            }
+        }
+
+        step(
+            1, "Aktifkan keyboard", "Anime Keyboard sudah aktif", "Nyalakan Anime Keyboard di daftar", "Buka",
+            { isKeyboardEnabled() },
+        ) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+
+        step(
+            2, "Pilih sebagai keyboard", "Sedang dipakai", "Pilih Anime Keyboard di dialog yang muncul", "Pilih",
+            { isKeyboardSelected() },
+        ) { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
+
+        val tryField = EditText(this).apply {
+            hint = "Coba ketik di sini"
+            setHintTextColor(sub)
+            setTextColor(ink)
+            textSize = 15f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(bgColor, 14f, hair)
+        }
+        target.addView(tryField, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(10) })
+        for (r in setupRefresh) r()
+    }
+
+    // --------------------------------------------------------- kamus pribadi
+
+    private fun refreshDict() {
+        val n = UserDict(this).items().size
+        dictSummary?.text = if (n == 0) "Kosong" else "$n kata"
+    }
+
+    private fun showWords() {
+        val dict = UserDict(this)
+        val items = dict.items().take(300)
+        if (items.isEmpty()) {
+            toast("Belum ada kata. Kata muncul di sini setelah diketik beberapa kali.")
+            return
+        }
+        val labels = items.map { "${it.label}   ·   ${it.count}×" }.toTypedArray<CharSequence>()
+        val checked = BooleanArray(items.size)
+        AlertDialog.Builder(this)
+            .setTitle("Kata tersimpan (${items.size})")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton("Hapus terpilih") { _, _ ->
+                val keys = items.filterIndexed { i, _ -> checked[i] }.map { it.key }
+                if (keys.isNotEmpty()) {
+                    dict.remove(keys)
+                    refreshDict()
+                    toast("${keys.size} kata dihapus")
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
 
     // ------------------------------------------------------------------ tema
 
-    private fun buildThemePicker() {
+    private fun buildThemeCard() {
+        val preview = ThemePreview(this).apply { theme = prefs.theme }
+        target.addView(preview, LinearLayout.LayoutParams(MATCH, dp(110)).apply { topMargin = dp(10) })
+
+        // pilihan tema
         val flow = FlowLayout(this).apply {
             hGap = dp(8)
             vGap = dp(8)
@@ -278,7 +575,21 @@ class SettingsActivity : Activity() {
 
         fun allThemes(): List<KeyTheme> = Themes.all + prefs.customTheme()
 
-        fun refresh() {
+        for (t in allThemes()) {
+            val tv = TextView(this).apply {
+                textSize = 14f
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                setOnClickListener {
+                    prefs.themeId = t.id
+                    refreshSwatches()
+                    refreshEditor()
+                }
+            }
+            swatches.add(tv)
+            flow.addView(tv)
+        }
+
+        refreshSwatches = {
             val themes = allThemes()
             for (i in swatches.indices) {
                 val t = themes[i]
@@ -287,34 +598,39 @@ class SettingsActivity : Activity() {
                 tv.text = (if (selected) "✓ " else "") + (if (t.id == "custom") "Kustom ✎" else t.name)
                 tv.setTextColor(t.text)
                 tv.background = GradientDrawable().apply {
-                    cornerRadius = dpF(12f)
+                    cornerRadius = dpF(14f)
                     setColor(t.background)
                     setStroke(dp(if (selected) 3 else 1), if (selected) t.accent else t.hint)
                 }
             }
         }
+        refreshSwatches()
+        target.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
 
-        for (t in allThemes()) {
-            val tv = TextView(this).apply {
-                textSize = 14f
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                setOnClickListener {
-                    prefs.themeId = t.id
-                    refresh()
-                    refreshEditor()
-                }
-            }
-            swatches.add(tv)
-            flow.addView(tv)
+        // editor warna (dilipat supaya halaman tetap rapi)
+        val editor = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
         }
-        refresh()
-        refreshSwatches = ::refresh
-        col.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
+        buildThemeEditor(editor, preview)
+        val toggle = pill("Sunting warna", false) {}
+        toggle.setOnClickListener {
+            val open = editor.visibility != View.VISIBLE
+            editor.visibility = if (open) View.VISIBLE else View.GONE
+            toggle.text = if (open) "Tutup editor warna" else "Sunting warna"
+        }
+        target.addView(toggle, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        target.addView(editor, LinearLayout.LayoutParams(MATCH, WRAP))
+        target.addView(View(this), LinearLayout.LayoutParams(MATCH, dp(8)))
     }
 
-    private fun buildThemeEditor() {
-        val preview = ThemePreview(this).apply { theme = prefs.theme }
-        col.addView(preview, LinearLayout.LayoutParams(MATCH, dp(110)).apply { topMargin = dp(4) })
+    private fun buildThemeEditor(into: LinearLayout, preview: ThemePreview) {
+        into.addView(
+            label(
+                "Ketuk warna untuk mengubahnya. Perubahan pertama menyalin tema yang sedang dipilih jadi titik awal.",
+                12f, sub, false,
+            ).apply { setPadding(0, dp(10), 0, dp(4)) },
+        )
 
         val dots = ArrayList<Pair<View, () -> Int>>()
 
@@ -324,33 +640,32 @@ class SettingsActivity : Activity() {
                 dot.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(getter())
-                    setStroke(dp(1), 0x55000000)
+                    setStroke(dp(1), 0x33000000)
                 }
             }
         }
 
-        fun row(label: String, getter: () -> Int, setter: (Int) -> Unit) {
+        fun row(name: String, getter: () -> Int, setter: (Int) -> Unit) {
             val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
+                setPadding(0, dp(10), 0, dp(10))
+                background = ripple(transparent())
             }
             val dot = View(this)
             dots.add(dot to getter)
             line.addView(dot, LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(14) })
-            line.addView(TextView(this).apply {
-                text = label
-                textSize = 15f
-            })
+            line.addView(label(name, 14f, ink, false), LinearLayout.LayoutParams(0, WRAP, 1f))
+            line.addView(label("›", 18f, sub, true))
             line.setOnClickListener {
-                pickColor(label, getter()) { c ->
+                pickColor(name, getter()) { c ->
                     prefs.startCustomFromCurrent()
                     setter(c)
                     refresh()
                     refreshSwatches()
                 }
             }
-            col.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
+            addRow(line, into)
         }
 
         row("Latar", { prefs.theme.background }, { prefs.customBg = it })
@@ -360,11 +675,14 @@ class SettingsActivity : Activity() {
         row("Aksen (enter, shift aktif, tab)", { prefs.theme.accent }, { prefs.customAccent = it })
         row("Teks dan ikon", { prefs.theme.text }, { prefs.customText = it })
 
-        button("Atur ulang warna kustom") {
-            prefs.resetCustom()
-            refresh()
-            refreshSwatches()
-        }
+        into.addView(
+            pill("Atur ulang warna kustom", false) {
+                prefs.resetCustom()
+                refresh()
+                refreshSwatches()
+            },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) },
+        )
 
         refresh()
         refreshEditor = ::refresh

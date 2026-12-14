@@ -12,7 +12,7 @@ import kotlin.math.sin
 
 enum class Icon {
     SHIFT, CAPS, BACKSPACE, ENTER, SEARCH, SEND, GO, NEXT, DONE,
-    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE,
+    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN,
 }
 
 /**
@@ -170,6 +170,14 @@ object Icons {
             shape { addCircle(12f, 12f, 2.5f, Path.Direction.CW) },
         )
 
+        m[Icon.PIN] = listOf(
+            shape {
+                moveTo(8f, 3.5f); lineTo(16f, 3.5f); lineTo(15f, 10f)
+                lineTo(18f, 13.5f); lineTo(6f, 13.5f); lineTo(9f, 10f); close()
+            },
+            shape { moveTo(12f, 13.5f); lineTo(12f, 21f) },
+        )
+
         m[Icon.SPACE] = listOf(
             shape { moveTo(4f, 10f); lineTo(4f, 15f); lineTo(20f, 15f); lineTo(20f, 10f) },
         )
@@ -193,6 +201,12 @@ class IconView(context: Context, initial: Icon) : View(context) {
             invalidate()
         }
 
+    var filled: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     var iconSizeDp: Float = 22f
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -203,6 +217,6 @@ class IconView(context: Context, initial: Icon) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        Icons.draw(canvas, icon, width / 2f, height / 2f, dpF(iconSizeDp), tint)
+        Icons.draw(canvas, icon, width / 2f, height / 2f, dpF(iconSizeDp), tint, filled)
     }
 }
