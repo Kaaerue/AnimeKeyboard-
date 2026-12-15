@@ -219,6 +219,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         keyboard.theme = t
         keyboard.translucent = bmp != null
         keyboard.keyHeightDp = prefs.keyHeight
+        keyboard.keyTextScale = prefs.keyTextScale / 100f
         keyboard.numberRow = prefs.numberRow
         keyboard.popEffect = prefs.popEffect
         keyboard.hapticOn = prefs.haptic

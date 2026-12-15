@@ -39,6 +39,11 @@ class Prefs(private val ctx: Context) {
         get() = sp.getInt("key_height", 48)
         set(v) = sp.edit().putInt("key_height", v).apply()
 
+    /** Ukuran huruf di tombol, persen dari ukuran normal (80-130). */
+    var keyTextScale: Int
+        get() = sp.getInt("key_text_scale", 100)
+        set(v) = sp.edit().putInt("key_text_scale", v).apply()
+
     /** Seberapa gelap lapisan di atas gambar latar (0-80 persen). */
     var bgDim: Int
         get() = sp.getInt("bg_dim", 35)
@@ -189,7 +194,7 @@ class Prefs(private val ctx: Context) {
         /** Kunci yang ikut dicadangkan; kunci lain diabaikan saat memulihkan. */
         val BACKUP_KEYS = setOf(
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
-            "key_height", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
+            "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
             "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text",
         )

@@ -79,6 +79,15 @@ class KeyboardView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Pengali ukuran huruf tombol (1.0 = normal). */
+    var keyTextScale: Float = 1f
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var keyHeightDp: Int = 48
         set(value) {
             if (field != value) {
@@ -337,7 +346,7 @@ class KeyboardView(context: Context) : View(context) {
                 else -> 15f
             }
             textPaint.color = fg
-            textPaint.textSize = context.spF(sizeSp)
+            textPaint.textSize = context.spF(sizeSp * keyTextScale)
             val fm = textPaint.fontMetrics
             c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
         }

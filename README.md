@@ -44,7 +44,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - Tema kustom dengan color picker dan pratinjau langsung
 - Gambar latar dari galeri sendiri, kecerahannya bisa diatur
 - Suara tombol: Pon, Lonceng, Koto, Klik, atau suara sistem
-- Getar, efek pop, dan tinggi tombol bisa disesuaikan
+- Getar, efek pop, tinggi tombol, dan ukuran huruf tombol bisa disesuaikan
 
 ## Pasang
 

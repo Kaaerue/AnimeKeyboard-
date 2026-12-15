@@ -90,11 +90,12 @@ class SettingsActivity : Activity() {
         section("Tema")
         buildThemeCard()
 
-        section("Tombol")
+        section("Tombol dan suara")
         switchRow("Getar saat mengetik", null, prefs.haptic) { prefs.haptic = it }
         switchRow("Baris angka di atas", "Tampilkan 1 sampai 0 di atas huruf", prefs.numberRow) { prefs.numberRow = it }
         switchRow("Efek pop", "Huruf membesar sebentar saat ditekan", prefs.popEffect) { prefs.popEffect = it }
         seekRow("Tinggi tombol", 40, 64, prefs.keyHeight, " dp") { prefs.keyHeight = it }
+        seekRow("Ukuran huruf tombol", 80, 130, prefs.keyTextScale, " %") { prefs.keyTextScale = it }
         chipGroupRow(
             "Mode satu tangan",
             listOf("off" to "Mati", "left" to "Keyboard di kiri", "right" to "Keyboard di kanan"),
@@ -104,7 +105,6 @@ class SettingsActivity : Activity() {
             if (it != "off") prefs.oneHandLast = it
         }
 
-        section("Suara tombol")
         chipGroupRow("Jenis suara", KeySounds.packs, prefs.soundPack) { id ->
             prefs.soundPack = id
             previewSounds.configure(id, prefs.soundVolume)
@@ -115,7 +115,7 @@ class SettingsActivity : Activity() {
             previewSounds.configure(prefs.soundPack, it)
         }
 
-        section("Saran kata")
+        section("Saran kata dan kamus")
         switchRow("Tampilkan saran kata", "Muncul di atas keyboard saat mengetik", prefs.suggestOn) { prefs.suggestOn = it }
         chipGroupRow(
             "Bahasa saran",
@@ -128,7 +128,6 @@ class SettingsActivity : Activity() {
             prefs.autocorrect,
         ) { prefs.autocorrect = it }
 
-        section("Kamus pribadi")
         switchRow(
             "Belajar dari ketikanmu",
             "Kata yang sering kamu ketik, misalnya nama atau slang, ikut muncul di saran. Disimpan di perangkat saja",
@@ -211,7 +210,7 @@ class SettingsActivity : Activity() {
         )
         target.addView(backupButtons, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
-        section("Tips")
+        section("Tips", collapsible = true)
         tip("Geser di spasi", "Pindahkan kursor ke kiri atau kanan.")
         tip("Geser kiri di tombol hapus", "Hapus satu kata setiap geseran.")
         tip("Tekan lama huruf baris atas", "Mengetik angka, kalau baris angka dimatikan.")
@@ -220,7 +219,7 @@ class SettingsActivity : Activity() {
         tip("Teks pintas", "Ketik ;pemicu lalu spasi untuk menempelkan teks panjang.")
         tip("Ikon pin di tab Klip", "Menyematkan teks yang sering dipakai supaya tidak hilang.")
 
-        section("Privasi")
+        section("Privasi", collapsible = true)
         note(
             "Tidak ada izin internet, jadi tidak ada data yang keluar dari perangkat.\n\n" +
                 "Riwayat clipboard hanya di memori. Hanya item yang kamu sematkan yang disimpan di perangkat, " +
@@ -315,17 +314,16 @@ class SettingsActivity : Activity() {
     }
 
     /** Judul kelompok di atas kartu, lalu kartu baru jadi tempat baris berikutnya. */
-    private fun section(title: String) {
-        col.addView(
-            TextView(this).apply {
-                text = title.uppercase()
-                textSize = 12f
-                setTextColor(sub)
-                setTypeface(typeface, Typeface.BOLD)
-                letterSpacing = 0.08f
-                setPadding(dp(8), dp(24), dp(8), dp(8))
-            },
-        )
+    private fun section(title: String, collapsible: Boolean = false) {
+        val header = TextView(this).apply {
+            text = title.uppercase()
+            textSize = 12f
+            setTextColor(sub)
+            setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.08f
+            setPadding(dp(8), dp(24), dp(8), dp(8))
+        }
+        col.addView(header)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(Color.WHITE, 20f, hair)
@@ -333,6 +331,16 @@ class SettingsActivity : Activity() {
         }
         col.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
         target = card
+        if (collapsible) {
+            // kartu dilipat dulu; ketuk judulnya untuk membuka
+            card.visibility = View.GONE
+            header.text = title.uppercase() + "  +"
+            header.setOnClickListener {
+                val open = card.visibility != View.VISIBLE
+                card.visibility = if (open) View.VISIBLE else View.GONE
+                header.text = title.uppercase() + if (open) "  \u2212" else "  +"
+            }
+        }
     }
 
     private fun addRow(v: View, into: LinearLayout = target) {
