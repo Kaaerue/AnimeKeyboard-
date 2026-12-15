@@ -36,6 +36,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private lateinit var prefs: Prefs
     private lateinit var keySounds: KeySounds
     private lateinit var userDict: UserDict
+    private lateinit var nextWords: NextWords
     private lateinit var root: LinearLayout
     private lateinit var themedBg: ThemedBackground
     private lateinit var keyboard: KeyboardView
@@ -88,6 +89,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         prefs = Prefs(this)
         keySounds = KeySounds(this)
         userDict = UserDict(this)
+        nextWords = NextWords(this)
         Suggester.load(this)
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.addPrimaryClipChangedListener(clipListener)
@@ -97,6 +99,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         clipboard?.removePrimaryClipChangedListener(clipListener)
         if (::keySounds.isInitialized) keySounds.release()
         if (::userDict.isInitialized) userDict.save()
+        if (::nextWords.isInitialized) nextWords.save()
         super.onDestroy()
     }
 
@@ -195,6 +198,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         resetKanaTracking()
         undoCorrection = null
         userDict.save()
+        nextWords.save()
         if (ready()) hidePanel()
     }
 
@@ -235,6 +239,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         keyboard.spaceLabel = spaceLabelFor(kana)
         keySounds.configure(prefs.soundPack, prefs.soundVolume)
         userDict.reloadIfClean()
+        nextWords.reloadIfClean()
         shortcuts = prefs.shortcuts
 
         panel.applyTheme(t, bmp != null)
@@ -550,20 +555,54 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             }
         }
         val word = Suggester.trailingWord(before)
-        if (word.isEmpty()) return emptyList()
-        // kata pribadi (yang sering kamu ketik) didahulukan, sisanya dari kamus bawaan
+        if (word.isEmpty()) return nextWordSuggestions(before)
+        // urutan: kata yang biasa mengikuti kata sebelumnya, kata pribadi, lalu kamus bawaan
+        val prev = if (predictOn()) previousWord(before.substring(0, before.length - word.length), before.length >= 32) else null
+        val chained = if (prev != null) nextWords.predict(prev, 2, word) else emptyList()
         val mine = if (prefs.learnWords) userDict.suggest(word, 2) else emptyList()
         val base = Suggester.suggest(word, prefs.suggestLang, 3)
         val seen = HashSet<String>()
         val merged = ArrayList<String>()
-        for (c in mine + base) {
+        for (c in chained + mine + base) {
             if (seen.add(c.lowercase())) merged.add(c)
             if (merged.size >= 3) break
         }
         return merged.map { cand ->
             val cased = Suggester.applyCase(word, cand)
-            cased to { replaceWord(word.length, "$cased ") }
+            cased to {
+                if (prev != null) nextWords.learn(prev, cased)
+                replaceWord(word.length, "$cased ")
+            }
         }
+    }
+
+    private fun predictOn(): Boolean = prefs.learnWords && prefs.predictNext && !privateMode
+
+    /** Setelah spasi: tawarkan kata yang biasa kamu ketik sesudah kata sebelumnya. */
+    private fun nextWordSuggestions(before: String): List<Pair<String, () -> Unit>> {
+        if (!predictOn()) return emptyList()
+        val prev = previousWord(before, before.length >= 32) ?: return emptyList()
+        return nextWords.predict(prev, 3).map { cand ->
+            cand to {
+                nextWords.learn(prev, cand)
+                replaceWord(0, "$cand ")
+            }
+        }
+    }
+
+    /**
+     * Kata utuh tepat sebelum [rest] (teks sebelum kata yang sedang diketik), kalau hanya dipisah spasi.
+     * Null kalau ada tanda baca atau baris baru di antaranya (awal kalimat), atau kata itu mungkin terpotong
+     * karena teks yang terbaca penuh ([windowFull]).
+     */
+    private fun previousWord(rest: String, windowFull: Boolean): String? {
+        if (!rest.endsWith(' ')) return null
+        val trimmed = rest.trimEnd(' ')
+        if (trimmed.isEmpty() || !trimmed.last().isLetter()) return null
+        val prev = Suggester.trailingWord(trimmed)
+        if (prev.isEmpty() || prev.length > 24 || !prev.all { it.isLetter() }) return null
+        if (windowFull && prev.length == trimmed.length) return null
+        return prev
     }
 
     /** Potongan terakhir sebelum kursor kalau diawali titik koma (calon pemicu teks pintas), kalau tidak kosong. */
@@ -606,13 +645,18 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     }
 
     /** Catat kata yang baru selesai diketik ke kamus pribadi (tidak di kolom password/email/URL). */
-    private fun learnWord() {
+    private fun learnWord(learnPairs: Boolean = true) {
         if (!prefs.learnWords || !prefs.suggestOn || !suggestOk || kana != Kana.OFF) return
         val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return
+        val before = ic.getTextBeforeCursor(60, 0)?.toString() ?: return
         val word = Suggester.trailingWord(before)
-        if (word.length < 3 || word.length > 24 || !word.all { it.isLetter() }) return
+        if (word.isEmpty() || word.length > 24 || !word.all { it.isLetter() }) return
         if (before.length > word.length && before[before.length - word.length - 1] == ';') return
+        if (learnPairs && prefs.predictNext) {
+            val prev = previousWord(before.substring(0, before.length - word.length), before.length >= 60)
+            if (prev != null) nextWords.learn(prev, word)
+        }
+        if (word.length < 3) return
         val rest = before.substring(0, before.length - word.length).trimEnd()
         val sentenceStart = rest.isEmpty() || rest.last() in ".!?\n"
         val cap = !sentenceStart && word[0].isUpperCase() && word.drop(1).any { it.isLowerCase() }
@@ -791,7 +835,8 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         }
         flushRomaji()
         resetKanaTracking()
-        if (text.length == 1 && !text[0].isLetterOrDigit()) learnWord()
+        // apostrof memotong kata di tengah ("don" + "'t"), jadi pasangannya tidak dicatat
+        if (text.length == 1 && !text[0].isLetterOrDigit()) learnWord(learnPairs = text != "'")
         ic.commitText(if (kana != Kana.OFF) kanaPunctuation(text) else text, 1)
         updateAutoCaps()
         updateSuggestions()

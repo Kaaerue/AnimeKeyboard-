@@ -25,6 +25,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - Halaman simbol biasa dan simbol Jepang (`、。「」『』ー〜 ♡ ★ ♪`)
 - Mode **ひらがな / カタカナ**: ketik romaji, langsung jadi kana
 - Saran kata bahasa Inggris dan Indonesia, plus koreksi otomatis yang bisa dimatikan. Kalau salah koreksi, tekan backspace sekali untuk membatalkan
+- **Prediksi kata berikutnya**: setelah spasi muncul kata yang biasa kamu ketik sesudah kata itu (misalnya "terima" lalu "kasih"), dan saat mengetik awalan, kata yang cocok dengan konteks didahulukan. Dipelajari dari ketikanmu sendiri, disimpan di perangkat, bisa dimatikan dan dihapus
 - **Kamus pribadi**: kata yang sering kamu ketik (nama, slang, istilah kuliah) ikut muncul di saran, paling depan. Bisa dilihat, dihapus satu per satu, atau dikosongkan dari pengaturan
 - **Tekan tahan untuk karakter lain**: tahan huruf untuk aksen (à é ñ ō ...) atau tanda baca dan simbol (`Rp € £ ¥ …`), geser lalu lepas untuk memilih
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata

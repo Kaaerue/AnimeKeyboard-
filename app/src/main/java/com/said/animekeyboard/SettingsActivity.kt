@@ -167,6 +167,11 @@ class SettingsActivity : Activity() {
             "Kata yang sering kamu ketik, misalnya nama atau slang, ikut muncul di saran. Disimpan di perangkat saja",
             prefs.learnWords,
         ) { prefs.learnWords = it }
+        switchRow(
+            "Prediksi kata berikutnya",
+            "Setelah spasi, muncul kata yang biasa kamu ketik sesudah kata itu, misalnya \"terima\" lalu \"kasih\". Butuh belajar dari ketikanmu, dan disimpan di perangkat saja",
+            prefs.predictNext,
+        ) { prefs.predictNext = it }
         val dictRow = linkRow("Kata tersimpan", "") { showWords() }
         dictSummary = dictRow
         refreshDict()
@@ -174,9 +179,10 @@ class SettingsActivity : Activity() {
             pill("Hapus semua kata", false) {
                 AlertDialog.Builder(this)
                     .setTitle("Hapus semua kata?")
-                    .setMessage("Kamus pribadi dikosongkan. Saran dari kamus bawaan tidak terpengaruh.")
+                    .setMessage("Kamus pribadi dan riwayat pasangan kata untuk prediksi dikosongkan. Saran dari kamus bawaan tidak terpengaruh.")
                     .setPositiveButton("Hapus") { _, _ ->
                         UserDict(this).clear()
+                        NextWords(this).clear()
                         refreshDict()
                         toast("Kamus pribadi dikosongkan")
                     }
