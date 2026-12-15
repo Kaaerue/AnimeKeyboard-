@@ -36,6 +36,7 @@ class KeyboardView(context: Context) : View(context) {
         val code: Int = CODE_CHAR,
         val weight: Float = 1f,
         val alt: String? = null,
+        val more: List<String> = emptyList(),
     ) {
         var x = 0f
         var y = 0f
@@ -62,6 +63,39 @@ class KeyboardView(context: Context) : View(context) {
         private const val SWIPE_START_DP = 18f
         private const val SWIPE_SPACE_STEP_DP = 11f
         private const val SWIPE_DELETE_STEP_DP = 40f
+        private const val POPUP_CELL_DP = 44f
+
+        /** Karakter alternatif saat tombol huruf/tanda baca ditahan. */
+        private val LETTER_MORE: Map<Char, List<String>> = mapOf(
+            'a' to listOf("à", "á", "â", "ä", "ã", "å", "ā"),
+            'e' to listOf("è", "é", "ê", "ë", "ē"),
+            'i' to listOf("ì", "í", "î", "ï", "ī"),
+            'o' to listOf("ò", "ó", "ô", "ö", "õ", "ō"),
+            'u' to listOf("ù", "ú", "û", "ü", "ū"),
+            'n' to listOf("ñ"),
+            'c' to listOf("ç"),
+            's' to listOf("ß", "š"),
+            'y' to listOf("ý", "ÿ"),
+            'z' to listOf("ž"),
+            ',' to listOf(";", ":", "、", "'"),
+            '.' to listOf("…", "!", "?", "。", "\""),
+        )
+
+        /** Alternatif di halaman simbol pertama. */
+        private val SYMBOL_MORE: Map<Char, List<String>> = mapOf(
+            '$' to listOf("Rp", "€", "£", "¥", "¢"),
+            '-' to listOf("–", "—", "•"),
+            '+' to listOf("±", "×", "÷", "="),
+            '%' to listOf("‰"),
+            '0' to listOf("°"),
+            '(' to listOf("[", "{", "<"),
+            ')' to listOf("]", "}", ">"),
+            '/' to listOf("\\", "|"),
+            '"' to listOf("“", "”", "„", "«", "»"),
+            '\'' to listOf("‘", "’", "‚"),
+            '!' to listOf("¡"),
+            '?' to listOf("¿"),
+        )
     }
 
     var listener: Listener? = null
@@ -145,6 +179,15 @@ class KeyboardView(context: Context) : View(context) {
     private var repeatId = -1
     private var longPressId = -1
 
+    // popup karakter alternatif (muncul saat tombol ditahan, geser lalu lepas untuk memilih)
+    private var popupId = -1
+    private var popupKey: Key? = null
+    private var popupItems: List<String> = emptyList()
+    private var popupSel = 0
+    private var popupLeft = 0f
+    private var popupCell = 0f
+    private val popupRect = RectF()
+
     private val repeatRunnable = object : Runnable {
         override fun run() {
             if (repeatId >= 0) {
@@ -156,12 +199,14 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private val longPressRunnable = Runnable {
-        val k = pressed[longPressId] ?: return@Runnable
-        val a = k.alt ?: return@Runnable
-        listener?.onText(a)
-        buzz()
-        consumed.add(longPressId)
+        val id = longPressId
+        val k = pressed[id] ?: return@Runnable
+        val items = altItems(k)
+        if (items.isEmpty()) return@Runnable
         longPressId = -1
+        consumed.add(id)
+        buzz()
+        if (items.size == 1) listener?.onText(items[0]) else openPopup(id, k, items)
         invalidate()
     }
 
@@ -208,13 +253,21 @@ class KeyboardView(context: Context) : View(context) {
     private fun spacer(weight: Float) = Key("", CODE_NONE, weight)
 
     private fun chars(s: String, alts: String? = null): List<Key> =
-        s.mapIndexed { i, ch -> Key(ch.toString(), alt = alts?.getOrNull(i)?.toString()) }
+        s.mapIndexed { i, ch ->
+            Key(ch.toString(), alt = alts?.getOrNull(i)?.toString(), more = moreFor(ch))
+        }
+
+    private fun moreFor(ch: Char): List<String> = when (mode) {
+        Mode.LETTERS -> LETTER_MORE[ch].orEmpty()
+        Mode.SYM1 -> SYMBOL_MORE[ch].orEmpty()
+        Mode.SYM2 -> emptyList()
+    }
 
     private fun bottomRow(left: Key): List<Key> = listOf(
         left,
-        Key(","),
+        Key(",", more = LETTER_MORE[','].orEmpty()),
         Key(" ", CODE_SPACE, 5f),
-        Key("."),
+        Key(".", more = LETTER_MORE['.'].orEmpty()),
         Key("⏎", CODE_ENTER, 1.5f),
     )
 
@@ -286,6 +339,77 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         for (k in pressedKeys) drawKey(canvas, k, true)
+        val pk = popupKey
+        if (pk != null && popupItems.isNotEmpty()) drawPopup(canvas, pk)
+    }
+
+    /** Daftar pilihan saat [k] ditahan: angka petunjuk (kalau ada) lalu karakter alternatif. */
+    private fun altItems(k: Key): List<String> {
+        val base = listOfNotNull(k.alt) + k.more
+        return if (k.isLetter && shift != Shift.OFF) {
+            base.map { if (it == "ß") it else it.uppercase() }
+        } else {
+            base
+        }
+    }
+
+    private fun openPopup(id: Int, k: Key, items: List<String>) {
+        val cell = minOf(dpF(POPUP_CELL_DP), width.toFloat() / items.size)
+        val total = cell * items.size
+        val center = k.x + k.w / 2f
+        val left = (center - cell / 2f).coerceIn(0f, maxOf(0f, width - total))
+        popupId = id
+        popupKey = k
+        popupItems = items
+        popupCell = cell
+        popupLeft = left
+        popupSel = ((center - left) / cell).toInt().coerceIn(0, items.size - 1)
+    }
+
+    private fun closePopup() {
+        popupId = -1
+        popupKey = null
+        popupItems = emptyList()
+        popupSel = 0
+    }
+
+    private fun drawPopup(c: Canvas, k: Key) {
+        val inset = dpF(3.5f)
+        // gambar di baris tepat di atas tombol; untuk baris paling atas, di baris di bawahnya
+        var top = k.y - k.h
+        if (top < 0f) top = k.y + k.h
+        val left = popupLeft
+        val right = left + popupCell * popupItems.size
+        rect.set(left, top + inset, right, top + k.h - inset)
+        val radius = dpF(12f)
+
+        fillPaint.style = Paint.Style.FILL
+        fillPaint.color = Color.argb(70, 0, 0, 0)
+        c.drawRoundRect(rect.left, rect.top + dpF(2f), rect.right, rect.bottom + dpF(2f), radius, radius, fillPaint)
+        fillPaint.color = theme.key
+        c.drawRoundRect(rect, radius, radius, fillPaint)
+        fillPaint.style = Paint.Style.STROKE
+        fillPaint.strokeWidth = dpF(1.5f)
+        fillPaint.color = theme.accent
+        c.drawRoundRect(rect, radius, radius, fillPaint)
+        fillPaint.style = Paint.Style.FILL
+
+        textPaint.textSize = context.spF(20f * keyTextScale)
+        val fm = textPaint.fontMetrics
+        val baseline = rect.centerY() - (fm.ascent + fm.descent) / 2f
+        for (i in popupItems.indices) {
+            val cellLeft = left + popupCell * i
+            if (i == popupSel) {
+                popupRect.set(
+                    cellLeft + dpF(3f), rect.top + dpF(3f),
+                    cellLeft + popupCell - dpF(3f), rect.bottom - dpF(3f),
+                )
+                fillPaint.color = theme.accent
+                c.drawRoundRect(popupRect, dpF(9f), dpF(9f), fillPaint)
+            }
+            textPaint.color = if (i == popupSel) theme.onAccent else theme.text
+            c.drawText(popupItems[i], cellLeft + popupCell / 2f, baseline, textPaint)
+        }
     }
 
     private fun drawKey(c: Canvas, k: Key, isPressed: Boolean) {
@@ -411,7 +535,7 @@ class KeyboardView(context: Context) : View(context) {
                 handler.postDelayed(repeatRunnable, LONG_PRESS_MS)
             }
             k.code == CODE_SPACE -> swipeStart[id] = x
-            k.alt != null -> {
+            k.alt != null || k.more.isNotEmpty() -> {
                 longPressId = id
                 handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
             }
@@ -463,6 +587,15 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun move(id: Int, x: Float, y: Float) {
+        if (id == popupId) {
+            val idx = ((x - popupLeft) / popupCell).toInt().coerceIn(0, popupItems.size - 1)
+            if (idx != popupSel) {
+                popupSel = idx
+                buzz()
+                invalidate()
+            }
+            return
+        }
         if (handleSwipe(id, x)) return
         if (id in consumed) return
         val old = pressed[id] ?: return
@@ -488,6 +621,17 @@ class KeyboardView(context: Context) : View(context) {
         if (id == longPressId) {
             longPressId = -1
             handler.removeCallbacks(longPressRunnable)
+        }
+        if (id == popupId) {
+            val item = popupItems.getOrNull(popupSel)
+            closePopup()
+            if (commitIt && item != null) {
+                listener?.onText(item)
+                if (shift == Shift.ONCE) {
+                    shift = Shift.OFF
+                    autoShifted = false
+                }
+            }
         }
         val wasConsumed = consumed.remove(id)
         if (k != null && commitIt && !wasConsumed) commit(k)
@@ -562,5 +706,6 @@ class KeyboardView(context: Context) : View(context) {
         swipeAnchor.clear()
         repeatId = -1
         longPressId = -1
+        closePopup()
     }
 }

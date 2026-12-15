@@ -32,6 +32,9 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
         fun clearClipboard()
         fun editAction(id: Int)
         fun customPhrases(): List<String>
+        fun favKaomoji(): List<String>
+        fun toggleFavKaomoji(text: String)
+        fun customKaomoji(): List<String>
         fun recentEmoji(): List<String>
         fun pushRecentEmoji(emoji: String)
     }
@@ -204,12 +207,56 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
     }
 
     private fun renderKaomoji() {
+        val favList = host.favKaomoji()
+        val favs = favList.toSet()
+        content.addView(
+            TextView(context).apply {
+                text = "Tahan lama kaomoji untuk menyimpan ke favorit, tahan lagi untuk melepas."
+                textSize = 12f
+                setTextColor(onBgHint)
+                setPadding(dp(12), dp(6), dp(12), dp(0))
+            },
+            LinearLayout.LayoutParams(MATCH, WRAP),
+        )
+        if (favList.isNotEmpty()) {
+            content.addView(header("Favorit"))
+            val flow = newFlow()
+            favList.forEach { k -> flow.addView(kaomojiChip(k, favs)) }
+            content.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val custom = host.customKaomoji()
+        if (custom.isNotEmpty()) {
+            content.addView(header("Kaomoji sendiri (atur di aplikasi)"))
+            val flow = newFlow()
+            custom.forEach { k -> flow.addView(kaomojiChip(k, favs)) }
+            content.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
         for ((category, list) in Data.kaomoji) {
             content.addView(header(category))
             val flow = newFlow()
-            list.forEach { k -> flow.addView(chip(k, 16f) { host.insertText(k) }) }
+            list.forEach { k -> flow.addView(kaomojiChip(k, favs)) }
             content.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
         }
+    }
+
+    /** Ketuk untuk menyisipkan, tahan lama untuk menambah atau melepas dari favorit. */
+    private fun kaomojiChip(k: String, favs: Set<String>): TextView {
+        val fav = k in favs
+        return chip(if (fav) "★ $k" else k, 16f) { host.insertText(k) }.apply {
+            if (fav) setTextColor(theme.accent)
+            setOnLongClickListener {
+                host.toggleFavKaomoji(k)
+                renderKeepScroll()
+                true
+            }
+        }
+    }
+
+    /** Gambar ulang isi tab tanpa melompat ke atas, supaya posisi gulir tetap. */
+    private fun renderKeepScroll() {
+        val y = scroll.scrollY
+        render()
+        scroll.post { scroll.scrollTo(0, y) }
     }
 
     private fun renderPhrases() {

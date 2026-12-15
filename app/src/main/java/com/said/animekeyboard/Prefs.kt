@@ -53,6 +53,23 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("custom_phrases", "") ?: ""
         set(v) = sp.edit().putString("custom_phrases", v).apply()
 
+    // -------------------------------------------------------------- kaomoji
+
+    /** Kaomoji favorit (ditahan lama di panel), yang terbaru di depan. */
+    var favKaomoji: List<String>
+        get() = try {
+            val a = JSONArray(sp.getString("fav_kaomoji", "[]") ?: "[]")
+            List(a.length()) { a.getString(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(v) = sp.edit().putString("fav_kaomoji", JSONArray(v).toString()).apply()
+
+    /** Kaomoji buatan sendiri, satu per baris. */
+    var customKaomoji: String
+        get() = sp.getString("custom_kaomoji", "") ?: ""
+        set(v) = sp.edit().putString("custom_kaomoji", v).apply()
+
     // ---------------------------------------------------------- saran kata
 
     var suggestOn: Boolean
@@ -295,7 +312,7 @@ class Prefs(private val ctx: Context) {
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
             "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
-            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes",
+            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji",
         )
 
         fun backgroundFile(ctx: Context): File = File(ctx.filesDir, "keyboard_bg.jpg")

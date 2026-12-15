@@ -233,9 +233,26 @@ class SettingsActivity : Activity() {
         }
         target.addView(phrases, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
+        section("Kaomoji sendiri")
+        note("Satu kaomoji per baris. Muncul di tab Kaomoji pada keyboard, tepat di bawah Favorit.")
+        val kaomoji = EditText(this).apply {
+            setText(prefs.customKaomoji)
+            hint = "contoh: (｡•̀ᴗ-)✧"
+            setHintTextColor(sub)
+            setTextColor(ink)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(bgColor, 14f, hair)
+            doAfterTextChanged { prefs.customKaomoji = it?.toString().orEmpty() }
+        }
+        target.addView(kaomoji, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
+
         section("Cadangan")
         note(
-            "Simpan tema, frasa, kata pribadi, teks pintas, dan item yang disematkan ke satu file, " +
+            "Simpan tema, frasa, kaomoji, kata pribadi, teks pintas, dan item yang disematkan ke satu file, " +
                 "supaya mudah dipulihkan setelah ganti HP atau pasang ulang. File berisi teks-teks itu, jadi simpan di tempat yang aman.",
         )
         val backupButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

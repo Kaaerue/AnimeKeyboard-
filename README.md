@@ -26,6 +26,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - Mode **ひらがな / カタカナ**: ketik romaji, langsung jadi kana
 - Saran kata bahasa Inggris dan Indonesia, plus koreksi otomatis yang bisa dimatikan. Kalau salah koreksi, tekan backspace sekali untuk membatalkan
 - **Kamus pribadi**: kata yang sering kamu ketik (nama, slang, istilah kuliah) ikut muncul di saran, paling depan. Bisa dilihat, dihapus satu per satu, atau dikosongkan dari pengaturan
+- **Tekan tahan untuk karakter lain**: tahan huruf untuk aksen (à é ñ ō ...) atau tanda baca dan simbol (`Rp € £ ¥ …`), geser lalu lepas untuk memilih
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
 - **Teks pintas**: ketik `;nim` lalu spasi, otomatis jadi teks panjang yang kamu atur sendiri. Ada juga pemicu bawaan `;tgl`, `;jam`, `;hari`, dan `;waktu`
 - **Mode privat**: ikon gembok di toolbar mematikan saran, belajar kata, dan riwayat clipboard sementara
@@ -36,7 +37,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 
 ### Panel ekstra
 - **Emoji** per kategori, lengkap dengan riwayat terbaru. Emoji yang tidak didukung perangkat disaring otomatis
-- **Kaomoji** dalam 7 kategori
+- **Kaomoji** dalam 7 kategori. Tahan lama kaomoji untuk menyimpannya ke **Favorit**, dan tambah kaomoji buatanmu sendiri dari pengaturan
 - **Frasa anime**, dan kamu bisa menambah frasa sendiri
 - **Riwayat clipboard**, 20 salinan terakhir, dengan ikon pin untuk menyematkan teks yang sering dipakai
 - **Alat edit** di tab Klip: pilih semua, salin, potong, tempel

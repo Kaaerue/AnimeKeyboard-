@@ -960,6 +960,20 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     override fun customPhrases(): List<String> =
         prefs.customPhrases.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
+    override fun favKaomoji(): List<String> = prefs.favKaomoji
+
+    override fun toggleFavKaomoji(text: String) {
+        val list = prefs.favKaomoji.toMutableList()
+        if (!list.remove(text)) {
+            list.add(0, text)
+            while (list.size > 40) list.removeAt(list.lastIndex)
+        }
+        prefs.favKaomoji = list
+    }
+
+    override fun customKaomoji(): List<String> =
+        prefs.customKaomoji.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
     override fun recentEmoji(): List<String> = prefs.recentEmoji
 
     override fun pushRecentEmoji(emoji: String) = prefs.pushRecentEmoji(emoji)
