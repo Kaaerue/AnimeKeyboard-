@@ -821,7 +821,7 @@ class SettingsActivity : Activity() {
         }
         val swatches = ArrayList<TextView>()
 
-        fun allThemes(): List<KeyTheme> = Themes.all + Themes.materialYou(this) + prefs.customTheme()
+        fun allThemes(): List<KeyTheme> = Themes.all + Themes.materialYou(this) + prefs.customTheme() + prefs.savedThemes()
 
         for (t in allThemes()) {
             val tv = TextView(this).apply {
@@ -831,6 +831,12 @@ class SettingsActivity : Activity() {
                     prefs.themeId = t.id
                     refreshSwatches()
                     refreshEditor()
+                }
+                if (t.id.startsWith(Prefs.SAVED_PREFIX)) {
+                    setOnLongClickListener {
+                        manageSavedTheme(t)
+                        true
+                    }
                 }
             }
             swatches.add(tv)
@@ -854,6 +860,12 @@ class SettingsActivity : Activity() {
         }
         refreshSwatches()
         target.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        if (prefs.savedThemes().isNotEmpty()) {
+            target.addView(
+                label("Tahan lama tema buatanmu untuk mengganti nama atau menghapus.", 12f, sub, false)
+                    .apply { setPadding(0, dp(8), 0, 0) },
+            )
+        }
 
         // tema otomatis: satu tema untuk mode terang, satu untuk mode gelap
         val autoBox = LinearLayout(this).apply {
@@ -948,6 +960,16 @@ class SettingsActivity : Activity() {
         row("Teks dan ikon", { prefs.theme.text }, { prefs.customText = it })
 
         into.addView(
+            pill("Simpan sebagai tema baru", true) {
+                askThemeName("Simpan tema", "") { name ->
+                    val saved = prefs.saveThemeAs(name)
+                    toast("Tema \"${saved.name}\" disimpan")
+                    recreate()
+                }
+            },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) },
+        )
+        into.addView(
             pill("Atur ulang warna kustom", false) {
                 prefs.resetCustom()
                 refresh()
@@ -958,6 +980,51 @@ class SettingsActivity : Activity() {
 
         refresh()
         refreshEditor = ::refresh
+    }
+
+    /** Dialog kecil untuk mengetik nama tema. */
+    private fun askThemeName(title: String, initial: String, onOk: (String) -> Unit) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            filters = arrayOf(InputFilter.LengthFilter(24))
+            setSingleLine()
+            hint = "Nama tema"
+            setText(initial)
+            setSelection(text.length)
+        }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(input, FrameLayout.LayoutParams(MATCH, WRAP))
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton("Simpan") { _, _ -> onOk(input.text.toString()) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Menu untuk tema buatan sendiri: pakai, ganti nama, atau hapus. */
+    private fun manageSavedTheme(t: KeyTheme) {
+        AlertDialog.Builder(this)
+            .setTitle(t.name)
+            .setItems(arrayOf<CharSequence>("Ganti nama", "Hapus")) { _, which ->
+                if (which == 0) {
+                    askThemeName("Ganti nama tema", t.name) { name ->
+                        prefs.renameSavedTheme(t.id, name)
+                        recreate()
+                    }
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("Hapus \"${t.name}\"?")
+                        .setMessage("Tema ini hilang dari daftar. Tema lain tidak terpengaruh.")
+                        .setPositiveButton("Hapus") { _, _ ->
+                            prefs.deleteSavedTheme(t.id)
+                            recreate()
+                        }
+                        .setNegativeButton("Batal", null)
+                        .show()
+                }
+            }
+            .show()
     }
 
     /** Dialog pemilih warna sederhana: tiga slider HSV + kolom hex. */

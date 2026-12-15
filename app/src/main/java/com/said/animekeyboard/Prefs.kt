@@ -202,6 +202,62 @@ class Prefs(private val ctx: Context) {
         customText = t.text
     }
 
+    // ------------------------------------------------------ tema tersimpan
+
+    /** Daftar tema buatan sendiri yang sudah diberi nama, urut dari yang pertama disimpan. */
+    fun savedThemes(): List<KeyTheme> {
+        val raw = sp.getString("saved_themes", "") ?: ""
+        if (raw.isEmpty()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Themes.custom(
+                    o.getInt("bg"), o.getInt("key"), o.getInt("special"),
+                    o.getInt("pressed"), o.getInt("accent"), o.getInt("text"),
+                ).copy(id = o.getString("id"), name = o.getString("name"))
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun writeSavedThemes(list: List<KeyTheme>) {
+        val arr = JSONArray()
+        for (t in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", t.id).put("name", t.name)
+                    .put("bg", t.background).put("key", t.key).put("special", t.keySpecial)
+                    .put("pressed", t.keyPressed).put("accent", t.accent).put("text", t.text),
+            )
+        }
+        sp.edit().putString("saved_themes", arr.toString()).apply()
+    }
+
+    /** Simpan warna tema yang sedang dipilih sebagai tema baru bernama [name], lalu aktifkan. */
+    fun saveThemeAs(name: String): KeyTheme {
+        val clean = name.trim().take(24).ifEmpty { "Tema saya" }
+        val src = themeFor(themeId)
+        val saved = src.copy(id = SAVED_PREFIX + System.currentTimeMillis(), name = clean)
+        writeSavedThemes(savedThemes() + saved)
+        themeId = saved.id
+        return saved
+    }
+
+    fun renameSavedTheme(id: String, name: String) {
+        val clean = name.trim().take(24).ifEmpty { return }
+        writeSavedThemes(savedThemes().map { if (it.id == id) it.copy(name = clean) else it })
+    }
+
+    fun deleteSavedTheme(id: String) {
+        writeSavedThemes(savedThemes().filter { it.id != id })
+        // jangan biarkan pilihan tema menunjuk ke tema yang sudah tidak ada
+        if (themeId == id) themeId = "sakura"
+        if (themeLight == id) themeLight = "sakura"
+        if (themeDark == id) themeDark = "tokyo"
+    }
+
     /** Ganti tema otomatis mengikuti mode gelap/terang HP. */
     var autoTheme: Boolean
         get() = sp.getBoolean("auto_theme", false)
@@ -219,9 +275,10 @@ class Prefs(private val ctx: Context) {
         (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
 
-    fun themeFor(id: String): KeyTheme = when (id) {
-        "custom" -> customTheme()
-        "material" -> Themes.materialYou(ctx)
+    fun themeFor(id: String): KeyTheme = when {
+        id == "custom" -> customTheme()
+        id == "material" -> Themes.materialYou(ctx)
+        id.startsWith(SAVED_PREFIX) -> savedThemes().firstOrNull { it.id == id } ?: Themes.all.first()
         else -> Themes.byId(id)
     }
 
@@ -231,12 +288,14 @@ class Prefs(private val ctx: Context) {
     val hasBackground: Boolean get() = backgroundFile(ctx).exists()
 
     companion object {
+        const val SAVED_PREFIX = "saved:"
+
         /** Kunci yang ikut dicadangkan; kunci lain diabaikan saat memulihkan. */
         val BACKUP_KEYS = setOf(
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
             "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
-            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text",
+            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes",
         )
 
         fun backgroundFile(ctx: Context): File = File(ctx.filesDir, "keyboard_bg.jpg")
