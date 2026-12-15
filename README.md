@@ -40,7 +40,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Gaya teks**: Fullwidth, Small caps, Script, Bubble, Monospace, UwU speak, dan Sparkle
 
 ### Tampilan dan suara
-- 5 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, dan Akiba Neon
+- 6 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, dan Material You (warna dari wallpaper, ikut mode gelap/terang)
 - Tema kustom dengan color picker dan pratinjau langsung
 - Gambar latar dari galeri sendiri, kecerahannya bisa diatur
 - Suara tombol: Pon, Lonceng, Koto, Klik, atau suara sistem

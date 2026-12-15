@@ -186,7 +186,11 @@ class Prefs(private val ctx: Context) {
     }
 
     val theme: KeyTheme
-        get() = if (themeId == "custom") customTheme() else Themes.byId(themeId)
+        get() = when (themeId) {
+            "custom" -> customTheme()
+            "material" -> Themes.materialYou(ctx)
+            else -> Themes.byId(themeId)
+        }
 
     val hasBackground: Boolean get() = backgroundFile(ctx).exists()
 

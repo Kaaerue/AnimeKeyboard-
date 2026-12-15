@@ -755,7 +755,7 @@ class SettingsActivity : Activity() {
         }
         val swatches = ArrayList<TextView>()
 
-        fun allThemes(): List<KeyTheme> = Themes.all + prefs.customTheme()
+        fun allThemes(): List<KeyTheme> = Themes.all + Themes.materialYou(this) + prefs.customTheme()
 
         for (t in allThemes()) {
             val tv = TextView(this).apply {
