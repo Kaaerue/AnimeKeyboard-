@@ -27,7 +27,9 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - Saran kata bahasa Inggris dan Indonesia, plus koreksi otomatis yang bisa dimatikan. Kalau salah koreksi, tekan backspace sekali untuk membatalkan
 - **Kamus pribadi**: kata yang sering kamu ketik (nama, slang, istilah kuliah) ikut muncul di saran, paling depan. Bisa dilihat, dihapus satu per satu, atau dikosongkan dari pengaturan
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
-- **Teks pintas**: ketik `;nim` lalu spasi, otomatis jadi teks panjang yang kamu atur sendiri
+- **Teks pintas**: ketik `;nim` lalu spasi, otomatis jadi teks panjang yang kamu atur sendiri. Ada juga pemicu bawaan `;tgl`, `;jam`, `;hari`, dan `;waktu`
+- **Mode privat**: ikon gembok di toolbar mematikan saran, belajar kata, dan riwayat clipboard sementara
+- **Toolbar bisa diatur**: pilih tombol mana yang tampil, dan atur tinggi panel emoji supaya tidak menutupi layar
 - **Mode satu tangan**: keyboard menyempit ke kiri atau kanan, diatur lewat ikon di toolbar
 - **Cadangan**: simpan dan pulihkan tema, frasa, kata pribadi, teks pintas, dan pin ke satu file
 - Di mode kana, muncul saran kanji dari kamus kecil bawaan, misalnya `arigatou` jadi 有難う
@@ -43,6 +45,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 ### Tampilan dan suara
 - 6 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, dan Material You (warna dari wallpaper, ikut mode gelap/terang)
 - Tema kustom dengan color picker dan pratinjau langsung
+- Tema otomatis: satu tema untuk mode terang dan satu untuk mode gelap
 - Gambar latar dari galeri sendiri, kecerahannya bisa diatur
 - Ikon aplikasi bisa diganti: Sakura, Malam, Mono, atau Indigo
 - Suara tombol: Pon, Lonceng, Koto, Klik, atau suara sistem

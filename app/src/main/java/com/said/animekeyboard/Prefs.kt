@@ -105,6 +105,23 @@ class Prefs(private val ctx: Context) {
             }.toString(),
         ).apply()
 
+    /** Pemicu bawaan yang berisi tanggal dan jam (;tgl, ;jam, ;hari, ;waktu). */
+    var builtinShortcuts: Boolean
+        get() = sp.getBoolean("builtin_shortcuts", true)
+        set(v) = sp.edit().putBoolean("builtin_shortcuts", v).apply()
+
+    // ---------------------------------------------------------------- toolbar
+
+    /** Tombol toolbar yang disembunyikan: emoji, kaomoji, phrases, clipboard, style, onehand, private. */
+    var toolbarHidden: Set<String>
+        get() = (sp.getString("toolbar_hidden", "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
+        set(v) = sp.edit().putString("toolbar_hidden", v.sorted().joinToString(",")).apply()
+
+    /** Tinggi panel emoji/kaomoji/klip, persen dari tinggi keyboard (60-100). */
+    var panelHeight: Int
+        get() = sp.getInt("panel_height", 90)
+        set(v) = sp.edit().putInt("panel_height", v).apply()
+
     // ------------------------------------------------------- mode satu tangan
 
     /** off | left | right: sisi tempat keyboard ditempatkan. */
@@ -185,12 +202,31 @@ class Prefs(private val ctx: Context) {
         customText = t.text
     }
 
+    /** Ganti tema otomatis mengikuti mode gelap/terang HP. */
+    var autoTheme: Boolean
+        get() = sp.getBoolean("auto_theme", false)
+        set(v) = sp.edit().putBoolean("auto_theme", v).apply()
+
+    var themeLight: String
+        get() = sp.getString("theme_light", "sakura") ?: "sakura"
+        set(v) = sp.edit().putString("theme_light", v).apply()
+
+    var themeDark: String
+        get() = sp.getString("theme_dark", "tokyo") ?: "tokyo"
+        set(v) = sp.edit().putString("theme_dark", v).apply()
+
+    private fun isNight(): Boolean =
+        (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    fun themeFor(id: String): KeyTheme = when (id) {
+        "custom" -> customTheme()
+        "material" -> Themes.materialYou(ctx)
+        else -> Themes.byId(id)
+    }
+
     val theme: KeyTheme
-        get() = when (themeId) {
-            "custom" -> customTheme()
-            "material" -> Themes.materialYou(ctx)
-            else -> Themes.byId(themeId)
-        }
+        get() = themeFor(if (autoTheme) (if (isNight()) themeDark else themeLight) else themeId)
 
     val hasBackground: Boolean get() = backgroundFile(ctx).exists()
 
@@ -199,7 +235,7 @@ class Prefs(private val ctx: Context) {
         val BACKUP_KEYS = setOf(
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
             "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
-            "learn_words", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
+            "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
             "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text",
         )
 

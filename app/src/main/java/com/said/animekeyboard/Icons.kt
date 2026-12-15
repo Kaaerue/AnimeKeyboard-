@@ -12,7 +12,7 @@ import kotlin.math.sin
 
 enum class Icon {
     SHIFT, CAPS, BACKSPACE, ENTER, SEARCH, SEND, GO, NEXT, DONE,
-    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, ONE_HAND, ARROW_L, ARROW_R, EXPAND,
+    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, LOCK, ONE_HAND, ARROW_L, ARROW_R, EXPAND,
 }
 
 /**
@@ -176,6 +176,14 @@ object Icons {
                 lineTo(18f, 13.5f); lineTo(6f, 13.5f); lineTo(9f, 10f); close()
             },
             shape { moveTo(12f, 13.5f); lineTo(12f, 21f) },
+        )
+
+        m[Icon.LOCK] = listOf(
+            shape { moveTo(6f, 11f); lineTo(18f, 11f); lineTo(18f, 20f); lineTo(6f, 20f); close() },
+            shape {
+                moveTo(8.5f, 11f); lineTo(8.5f, 8f); lineTo(9.5f, 5.5f); lineTo(12f, 4.5f)
+                lineTo(14.5f, 5.5f); lineTo(15.5f, 8f); lineTo(15.5f, 11f)
+            },
         )
 
         // ponsel dengan panah geser: mode satu tangan

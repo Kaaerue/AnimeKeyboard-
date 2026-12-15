@@ -8,6 +8,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
@@ -41,7 +45,11 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private lateinit var sideCol: LinearLayout
     private lateinit var sideExit: IconView
     private lateinit var sideSwitch: IconView
-    private lateinit var oneHandButton: IconView
+    private var oneHandButton: IconView? = null
+    private var privateButton: IconView? = null
+    private var privateMode = false
+    private var appliedToolbar: String? = null
+    private var lastKbHeight = 0
     private lateinit var barLine: View
     private val toolDividers = ArrayList<View>()
     private var appliedOneHand: String? = null
@@ -64,6 +72,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     // koreksi otomatis terakhir (asli, hasil) supaya bisa dibatalkan dengan backspace
     private var undoCorrection: Pair<String, String>? = null
     private var suggestAllowed = true
+    private val suggestOk: Boolean get() = suggestAllowed && !privateMode
 
     private val clips = ArrayList<String>()
     private var clipboard: ClipboardManager? = null
@@ -229,6 +238,13 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         shortcuts = prefs.shortcuts
 
         panel.applyTheme(t, bmp != null)
+        val toolbarKey = prefs.toolbarHidden.sorted().joinToString(",")
+        if (toolbarKey != appliedToolbar) {
+            appliedToolbar = toolbarKey
+            fillToolbar()
+            val open = currentTab
+            if (open != null && toolButtons[open] == null) hidePanel()
+        }
         updateToolbar()
         styleSuggestBar()
         styleChrome()
@@ -261,6 +277,20 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), 0, dp(6), 0)
         }
+        toolbar = bar
+        fillToolbar()
+        return bar
+    }
+
+    /** Isi toolbar sesuai tombol yang dipilih di pengaturan. Pil bahasa dan gerigi selalu ada. */
+    private fun fillToolbar() {
+        val bar = toolbar
+        val hidden = prefs.toolbarHidden
+        bar.removeAllViews()
+        toolDividers.clear()
+        toolButtons.clear()
+        oneHandButton = null
+        privateButton = null
 
         fun lp(weight: Float = 1f) =
             LinearLayout.LayoutParams(0, MATCH, weight).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) }
@@ -280,9 +310,6 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             bar.addView(d, LinearLayout.LayoutParams(dp(1), dp(18)).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
 
-        toolDividers.clear()
-        toolButtons.clear()
-
         // kiri: pil pengganti bahasa ketik (A / あ / ア)
         kanaButton = TextView(this).apply {
             text = "A"
@@ -292,22 +319,39 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             setOnClickListener { cycleKana() }
         }
         bar.addView(kanaButton, lp(1.25f))
-        divider()
 
         // tengah: panel ekstra
-        toolButtons[ExtrasPanel.Tab.EMOJI] = addIcon(Icon.EMOJI) { togglePanel(ExtrasPanel.Tab.EMOJI) }
-        toolButtons[ExtrasPanel.Tab.KAOMOJI] = addIcon(Icon.KAOMOJI) { togglePanel(ExtrasPanel.Tab.KAOMOJI) }
-        toolButtons[ExtrasPanel.Tab.PHRASES] = addIcon(Icon.CHAT) { togglePanel(ExtrasPanel.Tab.PHRASES) }
-        toolButtons[ExtrasPanel.Tab.CLIPBOARD] = addIcon(Icon.CLIPBOARD) { togglePanel(ExtrasPanel.Tab.CLIPBOARD) }
-        toolButtons[ExtrasPanel.Tab.STYLE] = addIcon(Icon.SPARKLE) { togglePanel(ExtrasPanel.Tab.STYLE) }
-        divider()
+        val tools = listOf(
+            Triple("emoji", ExtrasPanel.Tab.EMOJI, Icon.EMOJI),
+            Triple("kaomoji", ExtrasPanel.Tab.KAOMOJI, Icon.KAOMOJI),
+            Triple("phrases", ExtrasPanel.Tab.PHRASES, Icon.CHAT),
+            Triple("clipboard", ExtrasPanel.Tab.CLIPBOARD, Icon.CLIPBOARD),
+            Triple("style", ExtrasPanel.Tab.STYLE, Icon.SPARKLE),
+        ).filter { it.first !in hidden }
+        if (tools.isNotEmpty()) divider()
+        for ((_, tab, icon) in tools) {
+            toolButtons[tab] = addIcon(icon) { togglePanel(tab) }
+        }
 
-        // kanan: tampilan dan pengaturan
-        oneHandButton = addIcon(Icon.ONE_HAND) { toggleOneHand() }
+        // kanan: tampilan, privasi, pengaturan
+        divider()
+        if ("onehand" !in hidden) oneHandButton = addIcon(Icon.ONE_HAND) { toggleOneHand() }
+        if ("private" !in hidden) privateButton = addIcon(Icon.LOCK) { togglePrivate() }
         settingsButton = addIcon(Icon.GEAR) { openSettings() }
         AppFont.apply(bar)
-        toolbar = bar
-        return bar
+    }
+
+    private fun togglePrivate() {
+        privateMode = !privateMode
+        if (privateMode) clips.clear()
+        updateToolbar()
+        updateSuggestions()
+        Toast.makeText(
+            this,
+            if (privateMode) "Mode privat aktif: saran, belajar kata, dan riwayat clipboard dimatikan"
+            else "Mode privat dimatikan",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     private fun updateToolbar() {
@@ -315,7 +359,8 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val t = prefs.theme
         val fg = if (prefs.hasBackground) Color.WHITE else t.text
         for ((tab, btn) in toolButtons) styleToolButton(btn, tab == currentTab, t, fg)
-        styleToolButton(oneHandButton, prefs.oneHand != "off", t, fg)
+        oneHandButton?.let { styleToolButton(it, prefs.oneHand != "off", t, fg) }
+        privateButton?.let { styleToolButton(it, privateMode, t, fg) }
         styleToolButton(settingsButton, false, t, fg)
         for (d in toolDividers) d.setBackgroundColor(withAlpha(fg, 70))
 
@@ -487,7 +532,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     private fun updateSuggestions() {
         if (!ready()) return
-        if (!prefs.suggestOn || !suggestAllowed || currentTab != null) {
+        if (!prefs.suggestOn || !suggestOk || currentTab != null) {
             showSuggestions(emptyList())
             return
         }
@@ -500,7 +545,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val token = shortcutToken(before)
         if (token.isNotEmpty()) {
             val key = token.lowercase()
-            return shortcuts.filter { it.first.startsWith(key) }.take(3).map { (_, text) ->
+            return allShortcuts().filter { it.first.startsWith(key) }.take(3).map { (_, text) ->
                 text.replace('\n', ' ') to { replaceWord(token.length, "$text ") }
             }
         }
@@ -529,14 +574,29 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         return if (t.length >= 2 && t[0] == ';') t else ""
     }
 
+    /** Teks pintas buatan pengguna ditambah pemicu bawaan tanggal dan jam (dihitung saat dipakai). */
+    private fun allShortcuts(): List<Pair<String, String>> {
+        if (!prefs.builtinShortcuts) return shortcuts
+        val taken = shortcuts.map { it.first }.toSet()
+        val now = Date()
+        val id = Locale.forLanguageTag("id-ID")
+        val builtin = listOf(
+            ";tgl" to SimpleDateFormat("d MMMM yyyy", id).format(now),
+            ";jam" to SimpleDateFormat("HH:mm", id).format(now),
+            ";hari" to SimpleDateFormat("EEEE", id).format(now),
+            ";waktu" to SimpleDateFormat("EEEE, d MMMM yyyy HH:mm", id).format(now),
+        ).filter { it.first !in taken }
+        return shortcuts + builtin
+    }
+
     /** Ganti pemicu (mis. ;nim) dengan teksnya. True kalau ada yang diganti. */
     private fun tryShortcut(): Boolean {
-        if (shortcuts.isEmpty() || !suggestAllowed) return false
+        if (!suggestAllowed) return false
         val ic = currentInputConnection ?: return false
         val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return false
         val token = shortcutToken(before)
         if (token.isEmpty()) return false
-        val hit = shortcuts.firstOrNull { it.first == token.lowercase() } ?: return false
+        val hit = allShortcuts().firstOrNull { it.first == token.lowercase() } ?: return false
         ic.beginBatchEdit()
         ic.deleteSurroundingText(token.length, 0)
         ic.commitText(hit.second + " ", 1)
@@ -547,7 +607,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     /** Catat kata yang baru selesai diketik ke kamus pribadi (tidak di kolom password/email/URL). */
     private fun learnWord() {
-        if (!prefs.learnWords || !prefs.suggestOn || !suggestAllowed || kana != Kana.OFF) return
+        if (!prefs.learnWords || !prefs.suggestOn || !suggestOk || kana != Kana.OFF) return
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return
         val word = Suggester.trailingWord(before)
@@ -622,9 +682,19 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         flushRomaji()
         resetKanaTracking()
         currentTab = tab
+        if (keyboard.visibility == View.VISIBLE && keyboard.height > 0) lastKbHeight = keyboard.height
+        val pct = prefs.panelHeight
+        if (pct < 100 && lastKbHeight > 0) {
+            // panel lebih pendek dari keyboard supaya tidak menutupi layar
+            val h = (lastKbHeight * pct / 100f).toInt().coerceAtLeast(dp(170))
+            panel.layoutParams = FrameLayout.LayoutParams(MATCH, h)
+            keyboard.visibility = View.GONE
+        } else {
+            panel.layoutParams = FrameLayout.LayoutParams(MATCH, MATCH)
+            keyboard.visibility = View.INVISIBLE
+        }
         panel.show(tab)
         panel.visibility = View.VISIBLE
-        keyboard.visibility = View.INVISIBLE
         updateToolbar()
         updateSuggestions()
     }
@@ -765,7 +835,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             updateSuggestions()
             return
         }
-        val corrected = kana == Kana.OFF && suggestAllowed && prefs.autocorrect && tryAutocorrect()
+        val corrected = kana == Kana.OFF && suggestOk && prefs.autocorrect && tryAutocorrect()
         if (!corrected) {
             undoCorrection = null
             learnWord()
@@ -897,6 +967,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     // --------------------------------------------------------------- helpers
 
     private fun captureClip() {
+        if (privateMode) return
         val cm = clipboard ?: return
         val clip = try {
             cm.primaryClip

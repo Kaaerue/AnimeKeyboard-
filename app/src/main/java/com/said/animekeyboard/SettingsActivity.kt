@@ -105,6 +105,25 @@ class SettingsActivity : Activity() {
             currentLauncherIcon(),
         ) { setLauncherIcon(it) }
 
+        section("Toolbar di atas keyboard")
+        note("Pilih tombol yang mau ditampilkan supaya tidak terlalu ramai. Pil bahasa dan gerigi selalu ada.")
+        val toolNames = listOf(
+            "emoji" to "Emoji",
+            "kaomoji" to "Kaomoji",
+            "phrases" to "Frasa",
+            "clipboard" to "Klip dan alat edit",
+            "style" to "Gaya teks",
+            "onehand" to "Mode satu tangan",
+            "private" to "Mode privat",
+        )
+        for ((key, name) in toolNames) {
+            switchRow("Tampilkan $name", null, key !in prefs.toolbarHidden) { on ->
+                prefs.toolbarHidden = if (on) prefs.toolbarHidden - key else prefs.toolbarHidden + key
+            }
+        }
+        seekRow("Tinggi panel emoji dan klip", 60, 100, prefs.panelHeight, " %") { prefs.panelHeight = it }
+        note("Makin kecil, makin sedikit layar yang tertutup saat panel emoji dibuka. Isinya tetap bisa digulir.")
+
         section("Tombol dan suara")
         switchRow("Getar saat mengetik", null, prefs.haptic) { prefs.haptic = it }
         switchRow("Baris angka di atas", "Tampilkan 1 sampai 0 di atas huruf", prefs.numberRow) { prefs.numberRow = it }
@@ -169,6 +188,11 @@ class SettingsActivity : Activity() {
 
         section("Teks pintas")
         note("Ketik pemicu lalu spasi, teks langsung diganti. Pemicu diawali titik koma, misalnya ;nim. Backspace tepat setelahnya membatalkan.")
+        switchRow(
+            "Pemicu tanggal dan jam bawaan",
+            ";tgl, ;jam, ;hari, dan ;waktu. Teks pintasmu dengan pemicu sama diutamakan",
+            prefs.builtinShortcuts,
+        ) { prefs.builtinShortcuts = it }
         val shortcutBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         target.addView(shortcutBox, LinearLayout.LayoutParams(MATCH, WRAP))
         shortcutHolder = shortcutBox
@@ -232,6 +256,7 @@ class SettingsActivity : Activity() {
         tip("Backspace setelah koreksi", "Membatalkan koreksi otomatis.")
         tip("Tab Gaya", "Mengubah teks yang diseleksi, atau satu baris sebelum kursor.")
         tip("Alat edit di tab Klip", "Pilih semua, salin, potong, dan tempel tanpa menekan lama layar.")
+        tip("Mode privat (ikon gembok)", "Mematikan saran kata, belajar kata, dan riwayat clipboard sampai dimatikan lagi.")
         tip("Teks pintas", "Ketik ;pemicu lalu spasi untuk menempelkan teks panjang.")
         tip("Ikon pin di tab Klip", "Menyematkan teks yang sering dipakai supaya tidak hilang.")
 
@@ -829,6 +854,30 @@ class SettingsActivity : Activity() {
         }
         refreshSwatches()
         target.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+
+        // tema otomatis: satu tema untuk mode terang, satu untuk mode gelap
+        val autoBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (prefs.autoTheme) View.VISIBLE else View.GONE
+        }
+        val cardTarget = target
+        switchRow("Tema otomatis", "Ganti sendiri mengikuti mode gelap atau terang HP", prefs.autoTheme) { on ->
+            prefs.autoTheme = on
+            autoBox.visibility = if (on) View.VISIBLE else View.GONE
+            refreshEditor()
+        }
+        target.addView(autoBox, LinearLayout.LayoutParams(MATCH, WRAP))
+        target = autoBox
+        val options = allThemes().map { it.id to (if (it.id == "custom") "Kustom" else it.name) }
+        chipGroupRow("Tema saat mode terang", options, prefs.themeLight) {
+            prefs.themeLight = it
+            refreshEditor()
+        }
+        chipGroupRow("Tema saat mode gelap", options, prefs.themeDark) {
+            prefs.themeDark = it
+            refreshEditor()
+        }
+        target = cardTarget
 
         // editor warna (dilipat supaya halaman tetap rapi)
         val editor = LinearLayout(this).apply {
