@@ -37,12 +37,14 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Kaomoji** dalam 7 kategori
 - **Frasa anime**, dan kamu bisa menambah frasa sendiri
 - **Riwayat clipboard**, 20 salinan terakhir, dengan ikon pin untuk menyematkan teks yang sering dipakai
+- **Alat edit** di tab Klip: pilih semua, salin, potong, tempel
 - **Gaya teks**: Fullwidth, Small caps, Script, Bubble, Monospace, UwU speak, dan Sparkle
 
 ### Tampilan dan suara
 - 6 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, dan Material You (warna dari wallpaper, ikut mode gelap/terang)
 - Tema kustom dengan color picker dan pratinjau langsung
 - Gambar latar dari galeri sendiri, kecerahannya bisa diatur
+- Ikon aplikasi bisa diganti: Sakura, Malam, Mono, atau Indigo
 - Suara tombol: Pon, Lonceng, Koto, Klik, atau suara sistem
 - Getar, efek pop, tinggi tombol, dan ukuran huruf tombol bisa disesuaikan
 

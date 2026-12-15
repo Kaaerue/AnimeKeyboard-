@@ -873,6 +873,16 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         prefs.pinnedClips = pinned
     }
 
+    /** Pilih semua, salin, potong, atau tempel pada kolom yang sedang aktif. */
+    override fun editAction(id: Int) {
+        flushRomaji()
+        resetKanaTracking()
+        undoCorrection = null
+        currentInputConnection?.performContextMenuAction(id)
+        updateAutoCaps()
+        updateSuggestions()
+    }
+
     override fun clearClipboard() {
         clips.clear()
     }

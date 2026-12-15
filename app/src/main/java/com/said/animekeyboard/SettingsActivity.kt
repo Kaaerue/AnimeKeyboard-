@@ -63,6 +63,14 @@ class SettingsActivity : Activity() {
     private var dictSummary: TextView? = null
     private var shortcutHolder: LinearLayout? = null
 
+    // pilihan ikon launcher: id, nama, nama alias di manifest
+    private val launcherIcons = listOf(
+        Triple("sakura", "Sakura", "IconSakura"),
+        Triple("night", "Malam", "IconNight"),
+        Triple("mono", "Mono", "IconMono"),
+        Triple("indigo", "Indigo", "IconIndigo"),
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
@@ -89,6 +97,13 @@ class SettingsActivity : Activity() {
 
         section("Tema")
         buildThemeCard()
+
+        section("Ikon aplikasi")
+        chipGroupRow(
+            "Ikon di layar utama",
+            launcherIcons.map { it.first to it.second },
+            currentLauncherIcon(),
+        ) { setLauncherIcon(it) }
 
         section("Tombol dan suara")
         switchRow("Getar saat mengetik", null, prefs.haptic) { prefs.haptic = it }
@@ -216,6 +231,7 @@ class SettingsActivity : Activity() {
         tip("Tekan lama huruf baris atas", "Mengetik angka, kalau baris angka dimatikan.")
         tip("Backspace setelah koreksi", "Membatalkan koreksi otomatis.")
         tip("Tab Gaya", "Mengubah teks yang diseleksi, atau satu baris sebelum kursor.")
+        tip("Alat edit di tab Klip", "Pilih semua, salin, potong, dan tempel tanpa menekan lama layar.")
         tip("Teks pintas", "Ketik ;pemicu lalu spasi untuk menempelkan teks panjang.")
         tip("Ikon pin di tab Klip", "Menyematkan teks yang sering dipakai supaya tidak hilang.")
 
@@ -573,6 +589,31 @@ class SettingsActivity : Activity() {
         }
         target.addView(tryField, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(10) })
         for (r in setupRefresh) r()
+    }
+
+    // ------------------------------------------------------------ ikon aplikasi
+
+    private fun aliasComponent(alias: String) = android.content.ComponentName(packageName, "com.said.animekeyboard.$alias")
+
+    private fun currentLauncherIcon(): String {
+        for ((id, _, alias) in launcherIcons) {
+            val state = packageManager.getComponentEnabledSetting(aliasComponent(alias))
+            if (state == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return id
+        }
+        return "sakura"
+    }
+
+    private fun setLauncherIcon(id: String) {
+        val pm = packageManager
+        for ((aliasId, _, alias) in launcherIcons) {
+            val newState = if (aliasId == id) {
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            pm.setComponentEnabledSetting(aliasComponent(alias), newState, android.content.pm.PackageManager.DONT_KILL_APP)
+        }
+        toast("Ikon diganti. Launcher bisa butuh beberapa detik untuk memperbarui.")
     }
 
     // --------------------------------------------------------- kamus pribadi

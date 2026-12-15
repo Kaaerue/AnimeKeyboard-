@@ -30,6 +30,7 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
         fun pinnedClips(): List<String>
         fun togglePin(text: String)
         fun clearClipboard()
+        fun editAction(id: Int)
         fun customPhrases(): List<String>
         fun recentEmoji(): List<String>
         fun pushRecentEmoji(emoji: String)
@@ -225,9 +226,29 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
         content.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
+    /** Baris alat edit: pilih semua, salin, potong, tempel. */
+    private fun editRow(): LinearLayout {
+        val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+        val actions = listOf(
+            "Pilih semua" to android.R.id.selectAll,
+            "Salin" to android.R.id.copy,
+            "Potong" to android.R.id.cut,
+            "Tempel" to android.R.id.paste,
+        )
+        for ((label, id) in actions) {
+            row.addView(
+                chip(label, 13f) { host.editAction(id) },
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(3), 0, dp(3), 0) },
+            )
+        }
+        row.layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(5), dp(6), dp(5), dp(4)) }
+        return row
+    }
+
     private fun renderClipboard() {
         val pinned = host.pinnedClips()
         val items = host.clipboardItems()
+        content.addView(editRow())
         if (items.isEmpty() && pinned.isEmpty()) {
             content.addView(
                 TextView(context).apply {
