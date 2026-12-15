@@ -228,6 +228,8 @@ class SettingsActivity : Activity() {
                 "Kamus pribadi disimpan lokal, tidak aktif di kolom password, email, URL, dan terminal, " +
                 "dan bisa dihapus kapan saja dari sini.",
         )
+
+        AppFont.apply(col)
     }
 
     override fun onResume() {
@@ -606,6 +608,7 @@ class SettingsActivity : Activity() {
             box.addView(
                 label("Belum ada teks pintas.", 13f, sub, false).apply { setPadding(0, dp(12), 0, dp(4)) },
             )
+            AppFont.apply(box)
             return
         }
         for ((i, item) in list.withIndex()) {
@@ -638,6 +641,7 @@ class SettingsActivity : Activity() {
             )
             addRow(row, box)
         }
+        AppFont.apply(box)
     }
 
     private fun buildShortcutForm() {

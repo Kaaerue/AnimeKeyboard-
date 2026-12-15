@@ -126,7 +126,10 @@ class KeyboardView(context: Context) : View(context) {
     private val swipeAnchor = HashMap<Int, Float>()
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = AppFont.get(context)
+    }
     private val rect = RectF()
 
     private val handler = Handler(Looper.getMainLooper())

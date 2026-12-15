@@ -64,6 +64,7 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
         this.theme = theme
         this.hasBg = hasBackground
         rebuild()
+        AppFont.apply(this)
     }
 
     fun show(t: Tab) {
@@ -151,6 +152,7 @@ class ExtrasPanel(context: Context, private val host: Host) : LinearLayout(conte
             Tab.CLIPBOARD -> renderClipboard()
             Tab.STYLE -> renderStyles()
         }
+        AppFont.apply(content)
         scroll.scrollTo(0, 0)
     }
 

@@ -304,6 +304,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         // kanan: tampilan dan pengaturan
         oneHandButton = addIcon(Icon.ONE_HAND) { toggleOneHand() }
         settingsButton = addIcon(Icon.GEAR) { openSettings() }
+        AppFont.apply(bar)
         toolbar = bar
         return bar
     }
@@ -440,6 +441,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             suggestViews.add(tv)
             bar.addView(tv, LinearLayout.LayoutParams(0, MATCH, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
+        AppFont.apply(bar)
         suggestBar = bar
         return bar
     }
