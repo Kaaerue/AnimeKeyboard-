@@ -29,11 +29,33 @@ class KeySounds(private val context: Context) {
             "bell" to "Lonceng",
             "koto" to "Koto",
             "click" to "Klik",
+            "custom" to "File sendiri",
         )
+
+        /** Salinan file suara pilihan pengguna. */
+        fun customFile(ctx: Context): File = File(ctx.filesDir, "custom_sound")
+
+        /** Coba muat [file] sebagai suara; hasilnya (bisa diputar atau tidak) dikirim ke [onResult]. */
+        fun test(file: File, onResult: (Boolean) -> Unit) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val p = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attrs).build()
+            p.setOnLoadCompleteListener { pool, _, status ->
+                pool.release()
+                onResult(status == 0)
+            }
+            if (p.load(file.path, 1) == 0) {
+                p.release()
+                onResult(false)
+            }
+        }
     }
 
     private var pack = "off"
     private var volume = 0.6f
+    private var customStamp = 0L
     private var pool: SoundPool? = null
     private var soundId = 0
     @Volatile private var loaded = false
@@ -41,11 +63,16 @@ class KeySounds(private val context: Context) {
 
     fun configure(newPack: String, volumePercent: Int) {
         volume = volumePercent.coerceIn(0, 100) / 100f
-        if (newPack == pack) return
+        val custom = if (newPack == "custom") customFile(context) else null
+        val stamp = custom?.lastModified() ?: 0L
+        // file sendiri yang diganti harus dimuat ulang
+        if (newPack == pack && stamp == customStamp) return
         pack = newPack
+        customStamp = stamp
         releasePool()
         if (newPack == "off" || newPack == "system") return
-        val file = SoundSynth.ensureWav(context, newPack) ?: return
+        val file = if (custom != null) custom.takeIf { it.exists() } else SoundSynth.ensureWav(context, newPack)
+        if (file == null) return
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

@@ -50,6 +50,7 @@ class SettingsActivity : Activity() {
     private val pickImageCode = 1001
     private val exportCode = 1002
     private val importCode = 1003
+    private val pickSoundCode = 1004
 
     // palet layar pengaturan (terang atau gelap, mengikuti HP)
     private var dark = false
@@ -149,6 +150,31 @@ class SettingsActivity : Activity() {
             "Ikon bola dunia di sebelah gerigi. Ketuk untuk membuka pilihan keyboard",
             prefs.switchButton,
         ) { prefs.switchButton = it }
+        note("Tombol aksi cepat di toolbar. Maksimal 4 tombol, sisanya diabaikan.")
+        val actionNames = listOf(
+            "selectall" to "Pilih semua", "copy" to "Salin", "cut" to "Potong",
+            "paste" to "Tempel", "delword" to "Hapus kata",
+        )
+        for ((key, name) in actionNames) {
+            switchRow("Tombol $name", null, key in prefs.customTools) { on ->
+                prefs.customTools = if (on) prefs.customTools + key else prefs.customTools - key
+            }
+        }
+        note("Teks cepat: satu per baris (maksimal 3), misalnya kaomoji atau salam. Ketuk tombolnya untuk menempel teks itu.")
+        val quickTexts = EditText(this).apply {
+            setText(prefs.customToolTexts)
+            hint = "contoh: (｡•̀ᴗ-)✧"
+            setHintTextColor(sub)
+            setTextColor(ink)
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(bgColor, 14f, hair)
+            doAfterTextChanged { prefs.customToolTexts = it?.toString().orEmpty() }
+        }
+        target.addView(quickTexts, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
         seekRow("Tinggi panel emoji dan klip", 60, 100, prefs.panelHeight, " %") { prefs.panelHeight = it }
         note("Makin kecil, makin sedikit layar yang tertutup saat panel emoji dibuka. Isinya tetap bisa digulir.")
 
@@ -189,8 +215,17 @@ class SettingsActivity : Activity() {
         chipGroupRow("Jenis suara", KeySounds.packs, prefs.soundPack) { id ->
             prefs.soundPack = id
             previewSounds.configure(id, prefs.soundVolume)
-            handler.postDelayed({ previewSounds.play(KeySounds.Kind.NORMAL) }, 450)
+            if (id == "custom" && !KeySounds.customFile(this).exists()) {
+                pickSound()
+            } else {
+                handler.postDelayed({ previewSounds.play(KeySounds.Kind.NORMAL) }, 450)
+            }
         }
+        target.addView(
+            pill("Pilih file suara", false) { pickSound() },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) },
+        )
+        note("Untuk \"File sendiri\": MP3, OGG, atau WAV pendek (di bawah 1 detik, maksimal 1 MB).")
         seekRow("Volume", 10, 100, prefs.soundVolume, " %") {
             prefs.soundVolume = it
             previewSounds.configure(prefs.soundPack, it)
@@ -1271,6 +1306,54 @@ class SettingsActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
+    private fun pickSound() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+        }
+        startActivityForResult(i, pickSoundCode)
+    }
+
+    private fun saveSound(uri: Uri) {
+        Thread {
+            val tmp = java.io.File(filesDir, "custom_sound.tmp")
+            try {
+                var total = 0L
+                val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("baca")
+                input.use { src ->
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(8192)
+                        while (true) {
+                            val n = src.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 1_000_000) throw IllegalStateException("besar")
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+                KeySounds.test(tmp) { ok ->
+                    runOnUiThread {
+                        if (ok) {
+                            tmp.renameTo(KeySounds.customFile(this))
+                            toast("Suara disimpan. Pilih \"File sendiri\" untuk memakainya")
+                            previewSounds.configure(prefs.soundPack, prefs.soundVolume)
+                            if (prefs.soundPack == "custom") {
+                                handler.postDelayed({ previewSounds.play(KeySounds.Kind.NORMAL) }, 450)
+                            }
+                        } else {
+                            tmp.delete()
+                            toast("File ini tidak bisa diputar. Coba MP3, OGG, atau WAV pendek")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                tmp.delete()
+                runOnUiThread { toast(if (e.message == "besar") "File terlalu besar (maksimal 1 MB)" else "Gagal membaca file") }
+            }
+        }.start()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
@@ -1279,6 +1362,7 @@ class SettingsActivity : Activity() {
             pickImageCode -> saveBackground(uri)
             exportCode -> writeBackup(uri)
             importCode -> readBackup(uri)
+            pickSoundCode -> saveSound(uri)
         }
     }
 

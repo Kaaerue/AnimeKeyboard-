@@ -31,6 +31,8 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Baris terminal**: Esc, Tab, Ctrl, Alt, `| ~ / -`, dan panah muncul otomatis di aplikasi terminal (Termux, ConnectBot, JuiceSSH, dan lainnya), atau paksa lewat pengaturan. Ctrl dan Alt bisa dikunci dengan ketuk dua kali, panah berulang kalau ditahan
 - **Spasi dua kali jadi titik** dan **singkatan chat** (yg, dgn, tdk, dll. jadi kata utuh saat spasi), keduanya bisa dimatikan
 - **Ganti keyboard**: tahan spasi tanpa menggeser, atau pasang tombol bola dunia di toolbar dari pengaturan
+- **Tombol toolbar kustom**: pilih Pilih semua, Salin, Potong, Tempel, Hapus kata, atau teks cepat (kaomoji, salam) sebagai tombol di toolbar
+- **Suara dari file sendiri**: pilih MP3, OGG, atau WAV pendek sebagai bunyi tombol
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
 - **Teks pintas**: ketik `;nim` lalu spasi, otomatis jadi teks panjang yang kamu atur sendiri. Ada juga pemicu bawaan `;tgl`, `;jam`, `;hari`, dan `;waktu`
 - **Mode privat**: ikon gembok di toolbar mematikan saran, belajar kata, dan riwayat clipboard sementara

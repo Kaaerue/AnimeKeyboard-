@@ -164,6 +164,16 @@ class Prefs(private val ctx: Context) {
         get() = (sp.getString("toolbar_hidden", "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
         set(v) = sp.edit().putString("toolbar_hidden", v.sorted().joinToString(",")).apply()
 
+    /** Aksi cepat di toolbar: selectall, copy, cut, paste, delword. */
+    var customTools: Set<String>
+        get() = (sp.getString("tb_custom", "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
+        set(v) = sp.edit().putString("tb_custom", v.sorted().joinToString(",")).apply()
+
+    /** Teks cepat di toolbar, satu per baris. */
+    var customToolTexts: String
+        get() = sp.getString("tb_texts", "") ?: ""
+        set(v) = sp.edit().putString("tb_texts", v).apply()
+
     /** Tinggi panel emoji/kaomoji/klip, persen dari tinggi keyboard (60-100). */
     var panelHeight: Int
         get() = sp.getInt("panel_height", 90)
@@ -342,7 +352,7 @@ class Prefs(private val ctx: Context) {
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
             "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
-            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode", "double_space", "expand_abbrev", "switch_hold", "switch_button",
+            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode", "double_space", "expand_abbrev", "switch_hold", "switch_button", "tb_custom", "tb_texts",
         )
 
         fun backgroundFile(ctx: Context): File = File(ctx.filesDir, "keyboard_bg.jpg")

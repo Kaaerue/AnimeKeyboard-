@@ -58,6 +58,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private var oneHandButton: IconView? = null
     private var privateButton: IconView? = null
     private var globeButton: IconView? = null
+    private val customButtons = ArrayList<TextView>()
     private var lastSpaceAt = 0L
     private var privateMode = false
     private var appliedToolbar: String? = null
@@ -261,7 +262,9 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         shortcuts = prefs.shortcuts
 
         panel.applyTheme(t, bmp != null)
-        val toolbarKey = prefs.toolbarHidden.sorted().joinToString(",") + if (prefs.switchButton) "|globe" else ""
+        val toolbarKey = prefs.toolbarHidden.sorted().joinToString(",") +
+            (if (prefs.switchButton) "|globe" else "") +
+            "|" + prefs.customTools.sorted().joinToString(",") + "|" + prefs.customToolTexts
         if (toolbarKey != appliedToolbar) {
             appliedToolbar = toolbarKey
             fillToolbar()
@@ -315,6 +318,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         oneHandButton = null
         privateButton = null
         globeButton = null
+        customButtons.clear()
 
         fun lp(weight: Float = 1f) =
             LinearLayout.LayoutParams(0, MATCH, weight).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) }
@@ -357,6 +361,25 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             toolButtons[tab] = addIcon(icon) { togglePanel(tab) }
         }
 
+        // tombol aksi cepat pilihan pengguna
+        val custom = customToolbarItems()
+        if (custom.isNotEmpty()) {
+            divider()
+            for ((label, action) in custom) {
+                val tv = TextView(this).apply {
+                    text = label
+                    textSize = 12f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setSingleLine()
+                    ellipsize = TextUtils.TruncateAt.END
+                    setOnClickListener { action() }
+                }
+                bar.addView(tv, lp())
+                customButtons.add(tv)
+            }
+        }
+
         // kanan: tampilan, privasi, pengaturan
         divider()
         if ("onehand" !in hidden) oneHandButton = addIcon(Icon.ONE_HAND) { toggleOneHand() }
@@ -364,6 +387,20 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         if (prefs.switchButton) globeButton = addIcon(Icon.GLOBE) { openKeyboardPicker() }
         settingsButton = addIcon(Icon.GEAR) { openSettings() }
         AppFont.apply(bar)
+    }
+
+    /** Maksimal 4 tombol aksi cepat: aksi bawaan dulu, lalu teks cepat. */
+    private fun customToolbarItems(): List<Pair<String, () -> Unit>> {
+        val on = prefs.customTools
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if ("selectall" in on) items.add("Pilih" to { editAction(android.R.id.selectAll) })
+        if ("copy" in on) items.add("Salin" to { editAction(android.R.id.copy) })
+        if ("cut" in on) items.add("Potong" to { editAction(android.R.id.cut) })
+        if ("paste" in on) items.add("Tempel" to { editAction(android.R.id.paste) })
+        if ("delword" in on) items.add("Hapus" to { onDeleteWord() })
+        val texts = prefs.customToolTexts.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(3)
+        for (t in texts) items.add(t to { insertText(t) })
+        return items.take(4)
     }
 
     private fun togglePrivate() {
@@ -387,6 +424,10 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         oneHandButton?.let { styleToolButton(it, prefs.oneHand != "off", t, fg) }
         privateButton?.let { styleToolButton(it, privateMode, t, fg) }
         globeButton?.let { styleToolButton(it, false, t, fg) }
+        for (b in customButtons) {
+            b.setTextColor(fg)
+            styleToolButton(b, false, t, fg)
+        }
         styleToolButton(settingsButton, false, t, fg)
         for (d in toolDividers) d.setBackgroundColor(withAlpha(fg, 70))
 
