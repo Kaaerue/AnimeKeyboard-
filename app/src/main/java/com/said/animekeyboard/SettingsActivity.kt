@@ -67,6 +67,13 @@ class SettingsActivity : Activity() {
     private val pages = ArrayList<ScrollView>()
     private class Tab(val pill: FrameLayout, val icon: IconView, val label: TextView)
     private val tabs = ArrayList<Tab>()
+
+    private class Found(val title: String, val text: String, val page: Int, val view: View)
+    private val found = ArrayList<Found>()
+
+    private fun reg(view: View, title: String, extra: String?) {
+        found.add(Found(title, (title + " " + (extra ?: "")).lowercase(), pages.size - 1, view))
+    }
     private var currentTab = 0
     private val tabSpecs = listOf(
         Icon.HOME to "Beranda", Icon.PALETTE to "Tema", Icon.KEYBOARD to "Keyboard",
@@ -110,6 +117,7 @@ class SettingsActivity : Activity() {
 
         startPage() // Beranda
         buildHero()
+        buildSearch()
 
         section("Pasang keyboard", Icon.DONE)
         buildSetup()
@@ -556,6 +564,115 @@ class SettingsActivity : Activity() {
         outState.putIntArray("scroll", IntArray(pages.size) { pages[it].scrollY })
     }
 
+    // ---------------------------------------------------------------- cari
+
+    private fun buildSearch() {
+        val results = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(card, 18f, hair)
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            visibility = View.GONE
+        }
+        val box = EditText(this).apply {
+            hint = "Cari pengaturan (getar, suara, tema...)"
+            setHintTextColor(sub)
+            setTextColor(ink)
+            textSize = 15f
+            maxLines = 1
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = rounded(card, 16f, hair)
+        }
+        target.addView(box, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
+        target.addView(results, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        val home = col
+        val resultsAt = home.indexOfChild(results)
+
+        fun visibleEntry(v: View): Boolean {
+            var x: View? = v
+            while (x != null && x !== home.parent) {
+                if (x.visibility == View.GONE && x.tag !is View) return false
+                x = x.parent as? View
+            }
+            return true
+        }
+
+        fun jump(f: Found) {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(box.windowToken, 0)
+            box.clearFocus()
+            box.setText("")
+            var x: View? = f.view
+            while (x != null) {
+                val t = x.tag
+                if (x.visibility == View.GONE && t is View) t.performClick()
+                x = x.parent as? View
+            }
+            selectTab(f.page)
+            val page = pages[f.page]
+            val doScroll = {
+                var y = 0
+                var v: View = f.view
+                while (v !== page.getChildAt(0)) {
+                    y += v.top
+                    v = v.parent as View
+                }
+                page.smoothScrollTo(0, (y - dp(24)).coerceAtLeast(0))
+                f.view.alpha = 0.25f
+                f.view.animate().alpha(1f).setDuration(900).start()
+            }
+            page.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    page.viewTreeObserver.removeOnPreDrawListener(this)
+                    page.post { doScroll() }
+                    return true
+                }
+            })
+            page.invalidate()
+        }
+
+        box.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val q = e.toString().trim().lowercase()
+                val on = q.isNotEmpty()
+                for (i in resultsAt + 1 until home.childCount) {
+                    home.getChildAt(i).visibility = if (on) View.GONE else View.VISIBLE
+                }
+                results.visibility = if (on) View.VISIBLE else View.GONE
+                results.removeAllViews()
+                if (!on) return
+                val words = q.split(" ").filter { it.isNotEmpty() }
+                val hits = found.filter { f -> words.all { f.text.contains(it) } && visibleEntry(f.view) }
+                    .sortedBy { if (words.all { w -> f0(it, w) }) 0 else 1 }
+                    .take(8)
+                if (hits.isEmpty()) {
+                    results.addView(label("Tidak ada yang cocok.", 14f, sub, false).apply { setPadding(0, dp(12), 0, dp(12)) })
+                }
+                for (f in hits) {
+                    val row = LinearLayout(this@SettingsActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(12), 0, dp(12))
+                        background = ripple(transparent())
+                        setOnClickListener { jump(f) }
+                    }
+                    row.addView(label(f.title, 15f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+                    row.addView(label(tabSpecs[f.page].second + "  ›", 12f, accent, true))
+                    if (results.childCount > 0) {
+                        results.addView(View(this@SettingsActivity).apply { setBackgroundColor(hair) }, LinearLayout.LayoutParams(MATCH, dp(1)))
+                    }
+                    results.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+                    AppFont.apply(row)
+                }
+            }
+        })
+    }
+
+    private fun f0(f: Found, w: String) = f.title.lowercase().contains(w)
+
     private fun buildHero() {
         val box = FrameLayout(this).apply {
             background = GradientDrawable(
@@ -640,6 +757,7 @@ class SettingsActivity : Activity() {
         header.addView(label(title, 16f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
 
         col.addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
+        reg(header, title, null)
         val cardView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(card, 22f, hair)
@@ -651,6 +769,7 @@ class SettingsActivity : Activity() {
         if (collapsible) {
             // kartu dilipat dulu; ketuk judulnya untuk membuka
             cardView.visibility = View.GONE
+            cardView.tag = header
             val toggle = label("+", 22f, accent, true)
             header.addView(toggle)
             header.setOnClickListener {
@@ -719,6 +838,7 @@ class SettingsActivity : Activity() {
         row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(12) })
         row.addView(sw)
         addRow(row)
+        reg(row, title, subtitle)
     }
 
     private fun seekRow(
@@ -755,6 +875,7 @@ class SettingsActivity : Activity() {
         box.addView(head)
         box.addView(seek, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         addRow(box)
+        reg(box, title, null)
     }
 
     /** Judul + deretan pilihan (satu terpilih) berbentuk chip. */
@@ -798,6 +919,7 @@ class SettingsActivity : Activity() {
         box.addView(label(title, 15f, ink, true))
         box.addView(flow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
         addRow(box)
+        reg(box, title, options.joinToString(" ") { it.second })
     }
 
     /** Baris yang bisa diketuk dengan panah di kanan. Mengembalikan TextView ringkasan di kanan. */
@@ -814,6 +936,7 @@ class SettingsActivity : Activity() {
         row.addView(summaryView)
         row.addView(label("  ›", 18f, sub, true))
         addRow(row)
+        reg(row, title, summary)
         return summaryView
     }
 
@@ -1089,7 +1212,7 @@ class SettingsActivity : Activity() {
 
     private fun buildThemeCard() {
         val preview = ThemePreview(this).apply { theme = prefs.theme }
-        target.addView(preview, LinearLayout.LayoutParams(MATCH, dp(110)).apply { topMargin = dp(10) })
+        target.addView(preview, LinearLayout.LayoutParams(MATCH, dp(150)).apply { topMargin = dp(10) })
 
         // pilihan tema
         val flow = FlowLayout(this).apply {
@@ -1106,6 +1229,7 @@ class SettingsActivity : Activity() {
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 setOnClickListener {
                     prefs.themeId = t.id
+                    preview.theme = t
                     refreshSwatches()
                     refreshEditor()
                 }
@@ -1528,13 +1652,23 @@ private class ThemePreview(context: Context) : View(context) {
         val pad = dpF(8f)
         val gap = dpF(5f)
         val n = 6
-        val rowH = (h - 2 * pad - gap) / 2f
+        // baris saran kata di atas
+        val barH = dpF(24f)
+        p.color = theme.keySpecial
+        c.drawRoundRect(pad, pad, w - pad, pad + barH, dpF(8f), dpF(8f), p)
+        p.color = theme.text
+        p.textSize = context.spF(12f)
+        c.drawText(theme.name, w / 2f, pad + barH / 2f - (p.fontMetrics.ascent + p.fontMetrics.descent) / 2f, p)
+        p.color = theme.accent
+        c.drawCircle(pad + dpF(12f), pad + barH / 2f, dpF(4f), p)
+        val top = pad + barH + gap
+        val rowH = (h - top - pad - gap) / 2f
         val kw = (w - 2 * pad - gap * (n - 1)) / n
         val letters = arrayOf("QWERTY", "ASDF")
         for (r in 0..1) {
             for (i in 0 until n) {
                 val x = pad + i * (kw + gap)
-                val y = pad + r * (rowH + gap)
+                val y = top + r * (rowH + gap)
                 val accentKey = r == 1 && i == 5
                 val specialKey = r == 1 && i == 0
                 p.color = when {
