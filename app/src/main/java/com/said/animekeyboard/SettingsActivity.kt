@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -29,6 +30,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -49,13 +51,19 @@ class SettingsActivity : Activity() {
     private val exportCode = 1002
     private val importCode = 1003
 
-    // palet layar pengaturan
-    private val accent = 0xFF5865F2.toInt()
-    private val bgColor = 0xFFF5F6F8.toInt()
-    private val ink = 0xFF1F2430.toInt()
-    private val sub = 0xFF747B8C.toInt()
-    private val hair = 0xFFE6E8EE.toInt()
-    private val soft = 0xFFE8EBFF.toInt()
+    // palet layar pengaturan (terang atau gelap, mengikuti HP)
+    private var dark = false
+    private var accent = 0xFF5865F2.toInt()
+    private var bgColor = 0xFFF5F6F8.toInt()
+    private var card = Color.WHITE
+    private var ink = 0xFF1F2430.toInt()
+    private var sub = 0xFF747B8C.toInt()
+    private var hair = 0xFFE6E8EE.toInt()
+    private var soft = 0xFFE8EBFF.toInt()
+    private var trackOff = 0xFFD3D6DE.toInt()
+
+    private lateinit var scroller: ScrollView
+    private val navTargets = HashMap<String, View>()
 
     private var refreshSwatches: () -> Unit = {}
     private var refreshEditor: () -> Unit = {}
@@ -71,10 +79,25 @@ class SettingsActivity : Activity() {
         Triple("indigo", "Indigo", "IconIndigo"),
     )
 
+    private fun initPalette() {
+        dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        if (!dark) return
+        accent = 0xFF7C87F5.toInt()
+        bgColor = 0xFF12141A.toInt()
+        card = 0xFF1B1E27.toInt()
+        ink = 0xFFECEEF5.toInt()
+        sub = 0xFF9AA1B4.toInt()
+        hair = 0xFF2A2E3A.toInt()
+        soft = 0xFF2B3160.toInt()
+        trackOff = 0xFF3A3F4E.toInt()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         previewSounds = KeySounds(this)
+        initPalette()
         window.navigationBarColor = bgColor
 
         col = LinearLayout(this).apply {
@@ -82,30 +105,30 @@ class SettingsActivity : Activity() {
             setPadding(dp(16), dp(12), dp(16), dp(36))
         }
         target = col
-        setContentView(
-            ScrollView(this).apply {
-                setBackgroundColor(bgColor)
-                isVerticalScrollBarEnabled = false
-                addView(col)
-            },
-        )
+        scroller = ScrollView(this).apply {
+            setBackgroundColor(bgColor)
+            isVerticalScrollBarEnabled = false
+            addView(col)
+        }
+        setContentView(scroller)
 
         buildHero()
+        buildQuickNav()
 
-        section("Pasang keyboard")
+        section("Pasang keyboard", Icon.DONE, "pasang")
         buildSetup()
 
-        section("Tema")
+        section("Tema", Icon.SPARKLE, "tema")
         buildThemeCard()
 
-        section("Ikon aplikasi")
+        section("Ikon aplikasi", Icon.EMOJI)
         chipGroupRow(
             "Ikon di layar utama",
             launcherIcons.map { it.first to it.second },
             currentLauncherIcon(),
         ) { setLauncherIcon(it) }
 
-        section("Toolbar di atas keyboard")
+        section("Toolbar di atas keyboard", Icon.GEAR)
         note("Pilih tombol yang mau ditampilkan supaya tidak terlalu ramai. Pil bahasa dan gerigi selalu ada.")
         val toolNames = listOf(
             "emoji" to "Emoji",
@@ -124,7 +147,7 @@ class SettingsActivity : Activity() {
         seekRow("Tinggi panel emoji dan klip", 60, 100, prefs.panelHeight, " %") { prefs.panelHeight = it }
         note("Makin kecil, makin sedikit layar yang tertutup saat panel emoji dibuka. Isinya tetap bisa digulir.")
 
-        section("Tombol dan suara")
+        section("Tombol dan suara", Icon.SPACE, "tombol")
         switchRow("Getar saat mengetik", null, prefs.haptic) { prefs.haptic = it }
         switchRow("Baris angka di atas", "Tampilkan 1 sampai 0 di atas huruf", prefs.numberRow) { prefs.numberRow = it }
         switchRow("Efek pop", "Huruf membesar sebentar saat ditekan", prefs.popEffect) { prefs.popEffect = it }
@@ -149,7 +172,7 @@ class SettingsActivity : Activity() {
             previewSounds.configure(prefs.soundPack, it)
         }
 
-        section("Saran kata dan kamus")
+        section("Saran kata dan kamus", Icon.SEARCH, "saran")
         switchRow("Tampilkan saran kata", "Muncul di atas keyboard saat mengetik", prefs.suggestOn) { prefs.suggestOn = it }
         chipGroupRow(
             "Bahasa saran",
@@ -192,7 +215,7 @@ class SettingsActivity : Activity() {
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(6) },
         )
 
-        section("Teks pintas")
+        section("Teks pintas", Icon.GO, "pintas")
         note("Ketik pemicu lalu spasi, teks langsung diganti. Pemicu diawali titik koma, misalnya ;nim. Backspace tepat setelahnya membatalkan.")
         switchRow(
             "Pemicu tanggal dan jam bawaan",
@@ -205,7 +228,7 @@ class SettingsActivity : Activity() {
         renderShortcuts()
         buildShortcutForm()
 
-        section("Gambar latar")
+        section("Gambar latar", Icon.EXPAND)
         note("Pakai gambar sendiri, misalnya wallpaper anime favoritmu. Gambar disimpan di dalam aplikasi.")
         val bgButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         bgButtons.addView(
@@ -222,7 +245,7 @@ class SettingsActivity : Activity() {
         target.addView(bgButtons, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         seekRow("Gelapkan latar", 0, 80, prefs.bgDim, " %") { prefs.bgDim = it }
 
-        section("Frasa kustom")
+        section("Frasa kustom", Icon.CHAT)
         note("Satu frasa per baris. Muncul di tab Frasa pada keyboard.")
         val phrases = EditText(this).apply {
             setText(prefs.customPhrases)
@@ -239,7 +262,7 @@ class SettingsActivity : Activity() {
         }
         target.addView(phrases, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
-        section("Kaomoji sendiri")
+        section("Kaomoji sendiri", Icon.KAOMOJI)
         note("Satu kaomoji per baris. Muncul di tab Kaomoji pada keyboard, tepat di bawah Favorit.")
         val kaomoji = EditText(this).apply {
             setText(prefs.customKaomoji)
@@ -256,7 +279,7 @@ class SettingsActivity : Activity() {
         }
         target.addView(kaomoji, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
-        section("Cadangan")
+        section("Cadangan", Icon.CLIPBOARD, "cadangan")
         note(
             "Simpan tema, frasa, kaomoji, kata pribadi, teks pintas, dan item yang disematkan ke satu file, " +
                 "supaya mudah dipulihkan setelah ganti HP atau pasang ulang. File berisi teks-teks itu, jadi simpan di tempat yang aman.",
@@ -272,7 +295,7 @@ class SettingsActivity : Activity() {
         )
         target.addView(backupButtons, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
-        section("Tips", collapsible = true)
+        section("Tips", Icon.SPARKLE, collapsible = true)
         tip("Geser di spasi", "Pindahkan kursor ke kiri atau kanan.")
         tip("Geser kiri di tombol hapus", "Hapus satu kata setiap geseran.")
         tip("Tekan lama huruf baris atas", "Mengetik angka, kalau baris angka dimatikan.")
@@ -283,7 +306,7 @@ class SettingsActivity : Activity() {
         tip("Teks pintas", "Ketik ;pemicu lalu spasi untuk menempelkan teks panjang.")
         tip("Ikon pin di tab Klip", "Menyematkan teks yang sering dipakai supaya tidak hilang.")
 
-        section("Privasi", collapsible = true)
+        section("Privasi", Icon.LOCK, collapsible = true)
         note(
             "Tidak ada izin internet, jadi tidak ada data yang keluar dari perangkat.\n\n" +
                 "Riwayat clipboard hanya di memori. Hanya item yang kamu sematkan yang disimpan di perangkat, " +
@@ -344,28 +367,48 @@ class SettingsActivity : Activity() {
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(0xFF4F5BD5.toInt(), 0xFF6B6FF0.toInt(), 0xFF8E7CF3.toInt()),
             ).apply { cornerRadius = dpF(26f) }
-            setPadding(dp(22), dp(24), dp(22), dp(24))
+            clipToOutline = true
+            setPadding(dp(22), dp(24), dp(22), dp(22))
         }
+        box.addView(HeroDecor(this), FrameLayout.LayoutParams(MATCH, MATCH))
+
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(label("Anime Keyboard", 28f, Color.WHITE, true))
         texts.addView(
             label("Emoji, kaomoji, mode ひらがな, saran kata, dan tema buatanmu sendiri.", 14f, withAlpha(Color.WHITE, 230), false)
                 .apply { setPadding(0, dp(6), dp(48), 0) },
         )
+
+        // status keyboard dan versi, sebaris
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val status = label("", 12f, Color.WHITE, true).apply {
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = rounded(withAlpha(Color.WHITE, 60), 12f)
+        }
+        chips.addView(status)
         val version = try {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
         }
         if (!version.isNullOrEmpty()) {
-            texts.addView(
+            chips.addView(
                 label("Versi $version", 12f, Color.WHITE, true).apply {
                     setPadding(dp(12), dp(5), dp(12), dp(5))
-                    background = rounded(withAlpha(Color.WHITE, 60), 12f)
+                    background = rounded(withAlpha(Color.WHITE, 36), 12f)
                 },
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) },
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) },
             )
         }
+        texts.addView(chips, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
+        setupRefresh.add {
+            status.text = when {
+                isKeyboardSelected() -> "●  Sedang dipakai"
+                isKeyboardEnabled() -> "●  Aktif, belum dipilih"
+                else -> "●  Belum diaktifkan"
+            }
+        }
+
         box.addView(texts, FrameLayout.LayoutParams(MATCH, WRAP))
         box.addView(
             IconView(this, Icon.SPARKLE).apply {
@@ -377,32 +420,81 @@ class SettingsActivity : Activity() {
         col.addView(box, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
-    /** Judul kelompok di atas kartu, lalu kartu baru jadi tempat baris berikutnya. */
-    private fun section(title: String, collapsible: Boolean = false) {
-        val header = TextView(this).apply {
-            text = title.uppercase()
-            textSize = 12f
-            setTextColor(sub)
-            setTypeface(typeface, Typeface.BOLD)
-            letterSpacing = 0.08f
-            setPadding(dp(8), dp(24), dp(8), dp(8))
+    /** Baris pintasan di bawah judul: ketuk untuk lompat ke bagian yang dituju. */
+    private fun buildQuickNav() {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(2), dp(14), dp(2), dp(2))
         }
-        col.addView(header)
-        val card = LinearLayout(this).apply {
+        val items = listOf(
+            "Pasang" to "pasang", "Tema" to "tema", "Tombol" to "tombol",
+            "Saran" to "saran", "Pintas" to "pintas", "Cadangan" to "cadangan",
+        )
+        for ((text, key) in items) {
+            val chip = label(text, 13f, ink, true).apply {
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = ripple(rounded(card, 16f, hair))
+                setOnClickListener {
+                    val dest = navTargets[key] ?: return@setOnClickListener
+                    scroller.smoothScrollTo(0, maxOf(0, dest.top - dp(4)))
+                }
+            }
+            row.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(8) })
+        }
+        col.addView(
+            HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(row)
+            },
+            LinearLayout.LayoutParams(MATCH, WRAP),
+        )
+    }
+
+    /** Judul kelompok (ikon dan nama) di atas kartu, lalu kartu baru jadi tempat baris berikutnya. */
+    private fun section(
+        title: String,
+        icon: Icon? = null,
+        nav: String? = null,
+        collapsible: Boolean = false,
+    ) {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(26), dp(6), dp(10))
+        }
+        if (icon != null) {
+            val badge = FrameLayout(this).apply { background = rounded(soft, 10f) }
+            badge.addView(
+                IconView(this, icon).apply {
+                    tint = accent
+                    iconSizeDp = 16f
+                },
+                FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER),
+            )
+            header.addView(badge, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(10) })
+        }
+        header.addView(label(title, 16f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (nav != null) navTargets[nav] = header
+
+        col.addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
+        val cardView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Color.WHITE, 20f, hair)
-            setPadding(dp(16), dp(6), dp(16), dp(6))
+            background = rounded(card, 22f, hair)
+            elevation = dpF(if (dark) 0f else 1.5f)
+            setPadding(dp(18), dp(6), dp(18), dp(6))
         }
-        col.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
-        target = card
+        col.addView(cardView, LinearLayout.LayoutParams(MATCH, WRAP))
+        target = cardView
         if (collapsible) {
             // kartu dilipat dulu; ketuk judulnya untuk membuka
-            card.visibility = View.GONE
-            header.text = title.uppercase() + "  +"
+            cardView.visibility = View.GONE
+            val toggle = label("+", 22f, accent, true)
+            header.addView(toggle)
             header.setOnClickListener {
-                val open = card.visibility != View.VISIBLE
-                card.visibility = if (open) View.VISIBLE else View.GONE
-                header.text = title.uppercase() + if (open) "  \u2212" else "  +"
+                val open = cardView.visibility != View.VISIBLE
+                cardView.visibility = if (open) View.VISIBLE else View.GONE
+                toggle.text = if (open) "\u2212" else "+"
             }
         }
     }
@@ -442,7 +534,7 @@ class SettingsActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (filled) Color.WHITE else accent)
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = ripple(rounded(if (filled) accent else soft, 14f))
+            background = ripple(rounded(if (filled) accent else soft, 16f))
             setOnClickListener { onClick() }
         }
 
@@ -450,7 +542,7 @@ class SettingsActivity : Activity() {
         val sw = Switch(this).apply {
             isChecked = value
             thumbTintList = states(Color.WHITE, Color.WHITE)
-            trackTintList = states(accent, 0xFFD3D6DE.toInt())
+            trackTintList = states(accent, trackOff)
             setOnCheckedChangeListener { _, checked -> onChange(checked) }
         }
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -482,7 +574,7 @@ class SettingsActivity : Activity() {
             progress = value - lo
             progressTintList = ColorStateList.valueOf(accent)
             thumbTintList = ColorStateList.valueOf(accent)
-            progressBackgroundTintList = ColorStateList.valueOf(0xFFE1E4EB.toInt())
+            progressBackgroundTintList = ColorStateList.valueOf(trackOff)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = p + lo
@@ -1260,5 +1352,20 @@ private class ThemePreview(context: Context) : View(context) {
                 }
             }
         }
+    }
+}
+
+/** Lingkaran tembus pandang sebagai hiasan latar kartu judul. */
+private class HeroDecor(context: Context) : View(context) {
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        p.color = withAlpha(Color.WHITE, 26)
+        c.drawCircle(w * 0.93f, h * 0.10f, h * 0.55f, p)
+        p.color = withAlpha(Color.WHITE, 18)
+        c.drawCircle(w * 0.68f, h * 1.05f, h * 0.48f, p)
     }
 }

@@ -45,6 +45,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Gaya teks**: Fullwidth, Small caps, Script, Bubble, Monospace, UwU speak, dan Sparkle
 
 ### Tampilan dan suara
+- Layar pengaturan rapi dan ikut mode gelap/terang HP, dengan pintasan untuk lompat ke bagian yang dicari
 - 6 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, dan Material You (warna dari wallpaper, ikut mode gelap/terang)
 - Tema kustom dengan color picker dan pratinjau langsung
 - Tema otomatis: satu tema untuk mode terang dan satu untuk mode gelap
