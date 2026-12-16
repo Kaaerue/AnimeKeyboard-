@@ -144,6 +144,11 @@ class SettingsActivity : Activity() {
                 prefs.toolbarHidden = if (on) prefs.toolbarHidden - key else prefs.toolbarHidden + key
             }
         }
+        switchRow(
+            "Tampilkan tombol ganti keyboard",
+            "Ikon bola dunia di sebelah gerigi. Ketuk untuk membuka pilihan keyboard",
+            prefs.switchButton,
+        ) { prefs.switchButton = it }
         seekRow("Tinggi panel emoji dan klip", 60, 100, prefs.panelHeight, " %") { prefs.panelHeight = it }
         note("Makin kecil, makin sedikit layar yang tertutup saat panel emoji dibuka. Isinya tetap bisa digulir.")
 
@@ -170,6 +175,16 @@ class SettingsActivity : Activity() {
             "Otomatis aktif di Termux, ConnectBot, JuiceSSH, Termius, dan beberapa terminal lain. " +
                 "Ketuk Ctrl atau Alt sekali untuk satu tombol berikutnya, ketuk dua kali cepat untuk mengunci.",
         )
+        switchRow(
+            "Tahan spasi untuk ganti keyboard",
+            "Tahan spasi sebentar tanpa menggeser untuk membuka pilihan keyboard",
+            prefs.switchHold,
+        ) { prefs.switchHold = it }
+        switchRow(
+            "Spasi dua kali jadi titik",
+            "Ketuk spasi dua kali cepat setelah kata untuk mengakhiri kalimat. Huruf berikutnya otomatis kapital",
+            prefs.doubleSpacePeriod,
+        ) { prefs.doubleSpacePeriod = it }
 
         chipGroupRow("Jenis suara", KeySounds.packs, prefs.soundPack) { id ->
             prefs.soundPack = id
@@ -193,6 +208,11 @@ class SettingsActivity : Activity() {
             "Diperbaiki saat spasi. Backspace langsung membatalkan",
             prefs.autocorrect,
         ) { prefs.autocorrect = it }
+        switchRow(
+            "Perluas singkatan chat",
+            "yg jadi yang, dgn jadi dengan, tdk jadi tidak, dan sejenisnya saat spasi. Backspace langsung membatalkan",
+            prefs.expandAbbrev,
+        ) { prefs.expandAbbrev = it }
 
         switchRow(
             "Belajar dari ketikanmu",

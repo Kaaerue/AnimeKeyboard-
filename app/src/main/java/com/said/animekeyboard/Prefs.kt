@@ -53,6 +53,26 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("custom_phrases", "") ?: ""
         set(v) = sp.edit().putString("custom_phrases", v).apply()
 
+    /** Spasi dua kali cepat setelah kata jadi titik dan spasi. */
+    var doubleSpacePeriod: Boolean
+        get() = sp.getBoolean("double_space", true)
+        set(v) = sp.edit().putBoolean("double_space", v).apply()
+
+    /** Singkatan chat (yg, tdk, dgn, ...) diperluas saat spasi. */
+    var expandAbbrev: Boolean
+        get() = sp.getBoolean("expand_abbrev", true)
+        set(v) = sp.edit().putBoolean("expand_abbrev", v).apply()
+
+    /** Tahan spasi (tanpa menggeser) untuk membuka pilihan keyboard. */
+    var switchHold: Boolean
+        get() = sp.getBoolean("switch_hold", true)
+        set(v) = sp.edit().putBoolean("switch_hold", v).apply()
+
+    /** Tombol bola dunia di toolbar untuk membuka pilihan keyboard. */
+    var switchButton: Boolean
+        get() = sp.getBoolean("switch_button", false)
+        set(v) = sp.edit().putBoolean("switch_button", v).apply()
+
     /** auto | on | off: baris Esc, Tab, Ctrl, Alt, dan panah untuk aplikasi terminal. */
     var terminalMode: String
         get() = sp.getString("terminal_mode", "auto") ?: "auto"
@@ -322,7 +342,7 @@ class Prefs(private val ctx: Context) {
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
             "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
-            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode",
+            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode", "double_space", "expand_abbrev", "switch_hold", "switch_button",
         )
 
         fun backgroundFile(ctx: Context): File = File(ctx.filesDir, "keyboard_bg.jpg")

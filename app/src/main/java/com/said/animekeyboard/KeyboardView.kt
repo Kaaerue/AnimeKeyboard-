@@ -33,6 +33,9 @@ class KeyboardView(context: Context) : View(context) {
 
         /** Satu karakter yang ditekan bersama Ctrl dan/atau Alt, misalnya Ctrl+C. */
         fun onCombo(ch: Char, ctrl: Boolean, alt: Boolean)
+
+        /** Spasi ditahan tanpa menggeser: buka pilihan keyboard. */
+        fun onSwitchKeyboard()
     }
 
     private enum class Mode { LETTERS, SYM1, SYM2 }
@@ -167,6 +170,9 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
 
+    /** Tahan spasi tanpa menggeser untuk ganti keyboard. */
+    var spaceHold: Boolean = true
+
     var popEffect: Boolean = true
     var hapticOn: Boolean = true
     var sounds: KeySounds? = null
@@ -235,6 +241,15 @@ class KeyboardView(context: Context) : View(context) {
     private val longPressRunnable = Runnable {
         val id = longPressId
         val k = pressed[id] ?: return@Runnable
+        if (k.code == CODE_SPACE) {
+            // sudah menggeser kursor: bukan tahan lama
+            if (swipeAnchor[id] != null) return@Runnable
+            longPressId = -1
+            consumed.add(id)
+            buzz()
+            listener?.onSwitchKeyboard()
+            return@Runnable
+        }
         val items = altItems(k)
         if (items.isEmpty()) return@Runnable
         longPressId = -1
@@ -593,7 +608,13 @@ class KeyboardView(context: Context) : View(context) {
                 repeatId = id
                 handler.postDelayed(repeatRunnable, LONG_PRESS_MS)
             }
-            k.code == CODE_SPACE -> swipeStart[id] = x
+            k.code == CODE_SPACE -> {
+                swipeStart[id] = x
+                if (spaceHold) {
+                    longPressId = id
+                    handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
+                }
+            }
             k.code in CODE_RIGHT..CODE_LEFT -> {
                 // panah: langsung jalan dan berulang kalau ditahan
                 fireSpecial(k)

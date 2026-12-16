@@ -12,7 +12,7 @@ import kotlin.math.sin
 
 enum class Icon {
     SHIFT, CAPS, BACKSPACE, ENTER, SEARCH, SEND, GO, NEXT, DONE,
-    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, LOCK, ONE_HAND, ARROW_L, ARROW_R, EXPAND,
+    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, LOCK, ONE_HAND, ARROW_L, ARROW_R, EXPAND, GLOBE,
 }
 
 /**
@@ -196,6 +196,12 @@ object Icons {
 
         m[Icon.ARROW_L] = listOf(shape { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) })
         m[Icon.ARROW_R] = listOf(shape { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) })
+
+        m[Icon.GLOBE] = listOf(
+            shape { addCircle(12f, 12f, 8.5f, Path.Direction.CW) },
+            shape { addOval(8.3f, 3.5f, 15.7f, 20.5f, Path.Direction.CW) },
+            shape { moveTo(3.5f, 12f); lineTo(20.5f, 12f) },
+        )
 
         m[Icon.EXPAND] = listOf(
             shape { moveTo(4f, 10f); lineTo(4f, 4f); lineTo(10f, 4f) },

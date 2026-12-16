@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import kotlin.math.abs
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -56,6 +57,8 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private lateinit var sideSwitch: IconView
     private var oneHandButton: IconView? = null
     private var privateButton: IconView? = null
+    private var globeButton: IconView? = null
+    private var lastSpaceAt = 0L
     private var privateMode = false
     private var appliedToolbar: String? = null
     private var lastKbHeight = 0
@@ -249,6 +252,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         keyboard.keyTextScale = prefs.keyTextScale / 100f
         keyboard.numberRow = prefs.numberRow
         keyboard.popEffect = prefs.popEffect
+        keyboard.spaceHold = prefs.switchHold
         keyboard.hapticOn = prefs.haptic
         keyboard.spaceLabel = spaceLabelFor(kana)
         keySounds.configure(prefs.soundPack, prefs.soundVolume)
@@ -257,7 +261,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         shortcuts = prefs.shortcuts
 
         panel.applyTheme(t, bmp != null)
-        val toolbarKey = prefs.toolbarHidden.sorted().joinToString(",")
+        val toolbarKey = prefs.toolbarHidden.sorted().joinToString(",") + if (prefs.switchButton) "|globe" else ""
         if (toolbarKey != appliedToolbar) {
             appliedToolbar = toolbarKey
             fillToolbar()
@@ -310,6 +314,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         toolButtons.clear()
         oneHandButton = null
         privateButton = null
+        globeButton = null
 
         fun lp(weight: Float = 1f) =
             LinearLayout.LayoutParams(0, MATCH, weight).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) }
@@ -356,6 +361,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         divider()
         if ("onehand" !in hidden) oneHandButton = addIcon(Icon.ONE_HAND) { toggleOneHand() }
         if ("private" !in hidden) privateButton = addIcon(Icon.LOCK) { togglePrivate() }
+        if (prefs.switchButton) globeButton = addIcon(Icon.GLOBE) { openKeyboardPicker() }
         settingsButton = addIcon(Icon.GEAR) { openSettings() }
         AppFont.apply(bar)
     }
@@ -380,6 +386,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         for ((tab, btn) in toolButtons) styleToolButton(btn, tab == currentTab, t, fg)
         oneHandButton?.let { styleToolButton(it, prefs.oneHand != "off", t, fg) }
         privateButton?.let { styleToolButton(it, privateMode, t, fg) }
+        globeButton?.let { styleToolButton(it, false, t, fg) }
         styleToolButton(settingsButton, false, t, fg)
         for (d in toolDividers) d.setBackgroundColor(withAlpha(fg, 70))
 
@@ -658,6 +665,55 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         return true
     }
 
+    /** Ganti singkatan chat (yg, tdk, dgn, ...) dengan kata utuhnya. True kalau ada yang diganti. */
+    private fun tryAbbrev(): Boolean {
+        if (!suggestAllowed || !prefs.expandAbbrev) return false
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return false
+        val word = Suggester.trailingWord(before)
+        if (word.isEmpty()) return false
+        // hanya kata yang berdiri sendiri, bukan bagian dari alamat, email, atau angka
+        val start = before.length - word.length
+        if (start > 0) {
+            val c = before[start - 1]
+            if (!(c.isWhitespace() || c in "([{\"“‘")) return false
+        }
+        val full = Abbreviations.expand(word) ?: return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText("$full ", 1)
+        ic.endBatchEdit()
+        undoCorrection = word to full
+        return true
+    }
+
+    /** Spasi kedua dengan cepat setelah kata: spasi pertama diganti ". ". True kalau berlaku. */
+    private fun tryDoubleSpace(): Boolean {
+        if (!prefs.doubleSpacePeriod || !suggestAllowed) return false
+        if (SystemClock.uptimeMillis() - lastSpaceAt > 500) return false
+        val ic = currentInputConnection ?: return false
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
+        val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: return false
+        if (before.length < 2 || before[1] != ' ') return false
+        val c = before[0]
+        if (!(c.isLetterOrDigit() || c in ")]}\"”’'")) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(1, 0)
+        ic.commitText(". ", 1)
+        ic.endBatchEdit()
+        return true
+    }
+
+    private fun openKeyboardPicker() {
+        try {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        } catch (e: Exception) {
+            // pilihan keyboard tidak bisa dibuka: abaikan
+        }
+    }
+
+    override fun onSwitchKeyboard() = openKeyboardPicker()
+
     /** Catat kata yang baru selesai diketik ke kamus pribadi (tidak di kolom password/email/URL). */
     private fun learnWord(learnPairs: Boolean = true) {
         if (!prefs.learnWords || !prefs.suggestOn || !suggestOk || kana != Kana.OFF) return
@@ -888,7 +944,23 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     override fun onSpace() {
         flushRomaji()
+        if (kana == Kana.OFF && tryDoubleSpace()) {
+            lastSpaceAt = 0L
+            undoCorrection = null
+            resetKanaTracking()
+            updateAutoCaps()
+            updateSuggestions()
+            return
+        }
         if (kana == Kana.OFF && tryShortcut()) {
+            lastSpaceAt = 0L
+            resetKanaTracking()
+            updateAutoCaps()
+            updateSuggestions()
+            return
+        }
+        if (kana == Kana.OFF && tryAbbrev()) {
+            lastSpaceAt = SystemClock.uptimeMillis()
             resetKanaTracking()
             updateAutoCaps()
             updateSuggestions()
@@ -900,6 +972,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             learnWord()
         }
         currentInputConnection?.commitText(" ", 1)
+        lastSpaceAt = SystemClock.uptimeMillis()
         resetKanaTracking()
         updateAutoCaps()
         updateSuggestions()
