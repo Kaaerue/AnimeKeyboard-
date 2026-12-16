@@ -12,7 +12,7 @@ import kotlin.math.sin
 
 enum class Icon {
     SHIFT, CAPS, BACKSPACE, ENTER, SEARCH, SEND, GO, NEXT, DONE,
-    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, LOCK, ONE_HAND, ARROW_L, ARROW_R, EXPAND, GLOBE,
+    KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, LOCK, ONE_HAND, ARROW_L, ARROW_R, EXPAND, GLOBE, HOME, PALETTE, KEYBOARD, TEXT, MORE,
 }
 
 /**
@@ -196,6 +196,39 @@ object Icons {
 
         m[Icon.ARROW_L] = listOf(shape { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) })
         m[Icon.ARROW_R] = listOf(shape { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) })
+
+        m[Icon.HOME] = listOf(
+            shape { moveTo(3.5f, 11f); lineTo(12f, 3.5f); lineTo(20.5f, 11f) },
+            shape { moveTo(5.5f, 9.5f); lineTo(5.5f, 20f); lineTo(18.5f, 20f); lineTo(18.5f, 9.5f) },
+            shape { moveTo(10f, 20f); lineTo(10f, 14f); lineTo(14f, 14f); lineTo(14f, 20f) },
+        )
+
+        m[Icon.PALETTE] = listOf(
+            shape { addCircle(12f, 12f, 8.5f, Path.Direction.CW) },
+            shape(fill = true) { addCircle(8.5f, 10.5f, 1.1f, Path.Direction.CW) },
+            shape(fill = true) { addCircle(12f, 7.8f, 1.1f, Path.Direction.CW) },
+            shape(fill = true) { addCircle(15.5f, 10.5f, 1.1f, Path.Direction.CW) },
+            shape(fill = true) { addCircle(9.5f, 15f, 1.1f, Path.Direction.CW) },
+        )
+
+        m[Icon.KEYBOARD] = listOf(
+            shape { addRoundRect(3f, 6f, 21f, 18f, 2.5f, 2.5f, Path.Direction.CW) },
+            shape { moveTo(7f, 10f); lineTo(7.5f, 10f) },
+            shape { moveTo(11.75f, 10f); lineTo(12.25f, 10f) },
+            shape { moveTo(16.5f, 10f); lineTo(17f, 10f) },
+            shape { moveTo(8f, 14f); lineTo(16f, 14f) },
+        )
+
+        m[Icon.TEXT] = listOf(
+            shape { moveTo(5f, 6f); lineTo(19f, 6f) },
+            shape { moveTo(12f, 6f); lineTo(12f, 19f) },
+        )
+
+        m[Icon.MORE] = listOf(
+            shape(fill = true) { addCircle(5.5f, 12f, 1.3f, Path.Direction.CW) },
+            shape(fill = true) { addCircle(12f, 12f, 1.3f, Path.Direction.CW) },
+            shape(fill = true) { addCircle(18.5f, 12f, 1.3f, Path.Direction.CW) },
+        )
 
         m[Icon.GLOBE] = listOf(
             shape { addCircle(12f, 12f, 8.5f, Path.Direction.CW) },
