@@ -590,11 +590,9 @@ class SettingsActivity : Activity() {
         val resultsAt = home.indexOfChild(results)
 
         fun visibleEntry(v: View): Boolean {
-            var cur: View? = v
-            while (cur != null && cur !== home.parent) {
-                val node: View = cur
+            val chain = generateSequence<View>(v) { it.parent as? View }.takeWhile { it !== home.parent }
+            for (node in chain) {
                 if (node.visibility == View.GONE && node.tag !is View) return false
-                cur = node.parent as? View
             }
             return true
         }
@@ -604,12 +602,10 @@ class SettingsActivity : Activity() {
             imm.hideSoftInputFromWindow(box.windowToken, 0)
             box.clearFocus()
             box.setText("")
-            var cur: View? = f.view
-            while (cur != null) {
-                val node: View = cur
+            val chain = generateSequence<View>(f.view) { it.parent as? View }.toList()
+            for (node in chain) {
                 val t = node.tag
                 if (node.visibility == View.GONE && t is View) t.performClick()
-                cur = node.parent as? View
             }
             selectTab(f.page)
             val page = pages[f.page]
