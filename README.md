@@ -28,6 +28,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Prediksi kata berikutnya**: setelah spasi muncul kata yang biasa kamu ketik sesudah kata itu (misalnya "terima" lalu "kasih"), dan saat mengetik awalan, kata yang cocok dengan konteks didahulukan. Dipelajari dari ketikanmu sendiri, disimpan di perangkat, bisa dimatikan dan dihapus
 - **Kamus pribadi**: kata yang sering kamu ketik (nama, slang, istilah kuliah) ikut muncul di saran, paling depan. Bisa dilihat, dihapus satu per satu, atau dikosongkan dari pengaturan
 - **Tekan tahan untuk karakter lain**: tahan huruf untuk aksen (à é ñ ō ...) atau tanda baca dan simbol (`Rp € £ ¥ …`), geser lalu lepas untuk memilih
+- **Baris terminal**: Esc, Tab, Ctrl, Alt, `| ~ / -`, dan panah muncul otomatis di aplikasi terminal (Termux, ConnectBot, JuiceSSH, dan lainnya), atau paksa lewat pengaturan. Ctrl dan Alt bisa dikunci dengan ketuk dua kali, panah berulang kalau ditahan
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
 - **Teks pintas**: ketik `;nim` lalu spasi, otomatis jadi teks panjang yang kamu atur sendiri. Ada juga pemicu bawaan `;tgl`, `;jam`, `;hari`, dan `;waktu`
 - **Mode privat**: ikon gembok di toolbar mematikan saran, belajar kata, dan riwayat clipboard sementara
@@ -46,7 +47,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 
 ### Tampilan dan suara
 - Layar pengaturan rapi dan ikut mode gelap/terang HP, dengan pintasan untuk lompat ke bagian yang dicari
-- 6 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, dan Material You (warna dari wallpaper, ikut mode gelap/terang)
+- 12 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, Mizu (air), Honoo (api), Mori (hutan), Kaminari (petir), Momiji (musim gugur), Yuki (salju), dan Material You (warna dari wallpaper, ikut mode gelap/terang)
 - Tema kustom dengan color picker dan pratinjau langsung
 - Tema otomatis: satu tema untuk mode terang dan satu untuk mode gelap
 - Gambar latar dari galeri sendiri, kecerahannya bisa diatur

@@ -16,6 +16,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.SystemClock
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -28,6 +29,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+
+/** Aplikasi terminal/SSH yang otomatis memakai baris Esc, Tab, Ctrl, Alt, dan panah. */
+private val TERMINAL_APPS = setOf(
+    "com.termux", "com.termux.nix", "org.connectbot", "com.sonelli.juicessh",
+    "com.server.auditor.ssh.client", "jackpal.androidterm", "com.offsec.nethunter",
+    "com.googlecode.android_scripting", "com.pdaxrom.cctools", "org.woltage.irssiconnectbot",
+)
 
 class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, ExtrasPanel.Host {
 
@@ -186,6 +194,12 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
                 keyboard.showLetters()
             }
         }
+        keyboard.terminalMode = when (prefs.terminalMode) {
+            "on" -> true
+            "off" -> false
+            else -> info?.packageName in TERMINAL_APPS
+        }
+        if (!restarting) keyboard.resetModifiers()
         keyboard.enterIcon = enterIconFor(info)
         updateAutoCaps()
         updateSuggestions()
@@ -921,6 +935,59 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         }
         updateAutoCaps()
         updateSuggestions()
+    }
+
+    private fun metaOf(ctrl: Boolean, alt: Boolean): Int {
+        var meta = 0
+        if (ctrl) meta = meta or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        if (alt) meta = meta or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        return meta
+    }
+
+    private fun sendKey(code: Int, meta: Int) {
+        val ic = currentInputConnection ?: return
+        val now = SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    override fun onKey(keyCode: Int, ctrl: Boolean, alt: Boolean) {
+        flushRomaji()
+        resetKanaTracking()
+        undoCorrection = null
+        sendKey(keyCode, metaOf(ctrl, alt))
+        updateSuggestions()
+    }
+
+    override fun onCombo(ch: Char, ctrl: Boolean, alt: Boolean) {
+        flushRomaji()
+        resetKanaTracking()
+        undoCorrection = null
+        val lower = ch.lowercaseChar()
+        val code = when (lower) {
+            in 'a'..'z' -> KeyEvent.KEYCODE_A + (lower - 'a')
+            in '0'..'9' -> KeyEvent.KEYCODE_0 + (lower - '0')
+            ' ' -> KeyEvent.KEYCODE_SPACE
+            '/' -> KeyEvent.KEYCODE_SLASH
+            '\\' -> KeyEvent.KEYCODE_BACKSLASH
+            '-' -> KeyEvent.KEYCODE_MINUS
+            '=' -> KeyEvent.KEYCODE_EQUALS
+            '.' -> KeyEvent.KEYCODE_PERIOD
+            ',' -> KeyEvent.KEYCODE_COMMA
+            ';' -> KeyEvent.KEYCODE_SEMICOLON
+            '\'' -> KeyEvent.KEYCODE_APOSTROPHE
+            '[' -> KeyEvent.KEYCODE_LEFT_BRACKET
+            ']' -> KeyEvent.KEYCODE_RIGHT_BRACKET
+            '`' -> KeyEvent.KEYCODE_GRAVE
+            else -> 0
+        }
+        if (code == 0) {
+            // tanda yang tidak punya tombol sendiri (mis. | atau ~): kirim sebagai teks biasa
+            currentInputConnection?.commitText(ch.toString(), 1)
+            return
+        }
+        val shifted = ch.isUpperCase()
+        sendKey(code, metaOf(ctrl, alt) or if (shifted) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
     }
 
     override fun onEnter() {

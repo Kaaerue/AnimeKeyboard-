@@ -53,6 +53,11 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("custom_phrases", "") ?: ""
         set(v) = sp.edit().putString("custom_phrases", v).apply()
 
+    /** auto | on | off: baris Esc, Tab, Ctrl, Alt, dan panah untuk aplikasi terminal. */
+    var terminalMode: String
+        get() = sp.getString("terminal_mode", "auto") ?: "auto"
+        set(v) = sp.edit().putString("terminal_mode", v).apply()
+
     /** Prediksi kata berikutnya dari pasangan kata yang sering kamu ketik (butuh "belajar dari ketikanmu"). */
     var predictNext: Boolean
         get() = sp.getBoolean("predict_next", true)
@@ -317,7 +322,7 @@ class Prefs(private val ctx: Context) {
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
             "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
-            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next",
+            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode",
         )
 
         fun backgroundFile(ctx: Context): File = File(ctx.filesDir, "keyboard_bg.jpg")

@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
@@ -26,10 +27,17 @@ class KeyboardView(context: Context) : View(context) {
         fun onSpace()
         fun onCursorMove(steps: Int)
         fun onDeleteWord()
+
+        /** Tombol khusus (Esc, Tab, panah) dengan Ctrl/Alt bila sedang aktif. */
+        fun onKey(keyCode: Int, ctrl: Boolean, alt: Boolean)
+
+        /** Satu karakter yang ditekan bersama Ctrl dan/atau Alt, misalnya Ctrl+C. */
+        fun onCombo(ch: Char, ctrl: Boolean, alt: Boolean)
     }
 
     private enum class Mode { LETTERS, SYM1, SYM2 }
     private enum class Shift { OFF, ONCE, CAPS }
+    private enum class Mod { OFF, ONCE, LOCK }
 
     private class Key(
         val label: String,
@@ -56,6 +64,14 @@ class KeyboardView(context: Context) : View(context) {
         private const val CODE_LETTERS = -5
         private const val CODE_PAGE = -6
         private const val CODE_SPACE = -7
+        private const val CODE_ESC = -10
+        private const val CODE_TAB = -11
+        private const val CODE_CTRL = -12
+        private const val CODE_ALT = -13
+        private const val CODE_LEFT = -14
+        private const val CODE_UP = -15
+        private const val CODE_DOWN = -16
+        private const val CODE_RIGHT = -17
         private const val CODE_NONE = -99
 
         private const val LONG_PRESS_MS = 380L
@@ -139,6 +155,18 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
 
+    /** Baris tambahan Esc, Tab, Ctrl, Alt, simbol, dan panah di atas keyboard (untuk aplikasi terminal). */
+    var terminalMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                ctrl = Mod.OFF
+                alt = Mod.OFF
+                rebuild()
+                requestLayout()
+            }
+        }
+
     var popEffect: Boolean = true
     var hapticOn: Boolean = true
     var sounds: KeySounds? = null
@@ -159,6 +187,11 @@ class KeyboardView(context: Context) : View(context) {
     private var shift = Shift.OFF
     private var autoShifted = false
     private var lastShiftTap = 0L
+    private var ctrl = Mod.OFF
+    private var alt = Mod.OFF
+    private var lastCtrlTap = 0L
+    private var lastAltTap = 0L
+    private var repeatKey: Key? = null
     private var rows: List<List<Key>> = emptyList()
 
     private val pressed = HashMap<Int, Key>()
@@ -191,7 +224,8 @@ class KeyboardView(context: Context) : View(context) {
     private val repeatRunnable = object : Runnable {
         override fun run() {
             if (repeatId >= 0) {
-                listener?.onDelete()
+                val rk = repeatKey
+                if (rk != null) fireSpecial(rk) else listener?.onDelete()
                 buzz()
                 handler.postDelayed(this, REPEAT_DELAY_MS)
             }
@@ -222,6 +256,15 @@ class KeyboardView(context: Context) : View(context) {
     fun showLetters() = setMode(Mode.LETTERS)
 
     fun showSymbols() = setMode(Mode.SYM1)
+
+    /** Lepas Ctrl dan Alt (dipanggil saat pindah kolom ketik). */
+    fun resetModifiers() {
+        if (ctrl != Mod.OFF || alt != Mod.OFF) {
+            ctrl = Mod.OFF
+            alt = Mod.OFF
+            invalidate()
+        }
+    }
 
     /** Dipanggil service untuk huruf kapital otomatis di awal kalimat. */
     fun setAutoShift(on: Boolean) {
@@ -271,8 +314,17 @@ class KeyboardView(context: Context) : View(context) {
         Key("⏎", CODE_ENTER, 1.5f),
     )
 
+    private fun terminalRow(): List<Key> =
+        listOf(
+            Key("Esc", CODE_ESC, 1.3f), Key("Tab", CODE_TAB, 1.2f),
+            Key("Ctrl", CODE_CTRL, 1.3f), Key("Alt", CODE_ALT, 1.1f),
+        ) + chars("|~/-") + listOf(
+            Key("←", CODE_LEFT), Key("↑", CODE_UP), Key("↓", CODE_DOWN), Key("→", CODE_RIGHT),
+        )
+
     private fun buildRows(): List<List<Key>> {
         val out = ArrayList<List<Key>>()
+        if (terminalMode) out.add(terminalRow())
         when (mode) {
             Mode.LETTERS -> {
                 if (numberRow) out.add(chars("1234567890"))
@@ -319,7 +371,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val nominalRows = if (numberRow) 5 else 4
+        val nominalRows = (if (numberRow) 5 else 4) + (if (terminalMode) 1 else 0)
         val h = (dpF(keyHeightDp.toFloat()) * nominalRows + dpF(8f)).toInt()
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), h)
     }
@@ -432,7 +484,8 @@ class KeyboardView(context: Context) : View(context) {
             radius, radius, fillPaint,
         )
 
-        val accentFill = k.code == CODE_ENTER || (k.code == CODE_SHIFT && shift != Shift.OFF)
+        val accentFill = k.code == CODE_ENTER || (k.code == CODE_SHIFT && shift != Shift.OFF) ||
+            (k.code == CODE_CTRL && ctrl != Mod.OFF) || (k.code == CODE_ALT && alt != Mod.OFF)
         val base = when {
             accentFill -> theme.accent
             k.code != CODE_CHAR && k.code != CODE_SPACE -> theme.keySpecial
@@ -467,12 +520,18 @@ class KeyboardView(context: Context) : View(context) {
             val sizeSp = when (k.code) {
                 CODE_SPACE -> 13f
                 CODE_CHAR -> if (pop) 28f else 22f
+                CODE_ESC, CODE_TAB, CODE_CTRL, CODE_ALT -> 13f
+                CODE_LEFT, CODE_UP, CODE_DOWN, CODE_RIGHT -> 18f
                 else -> 15f
             }
             textPaint.color = fg
             textPaint.textSize = context.spF(sizeSp * keyTextScale)
+            // Ctrl/Alt terkunci diberi garis bawah
+            textPaint.isUnderlineText =
+                (k.code == CODE_CTRL && ctrl == Mod.LOCK) || (k.code == CODE_ALT && alt == Mod.LOCK)
             val fm = textPaint.fontMetrics
             c.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+            textPaint.isUnderlineText = false
         }
 
         // petunjuk tekan lama (angka di pojok kanan atas)
@@ -535,6 +594,14 @@ class KeyboardView(context: Context) : View(context) {
                 handler.postDelayed(repeatRunnable, LONG_PRESS_MS)
             }
             k.code == CODE_SPACE -> swipeStart[id] = x
+            k.code in CODE_RIGHT..CODE_LEFT -> {
+                // panah: langsung jalan dan berulang kalau ditahan
+                fireSpecial(k)
+                consumed.add(id)
+                repeatId = id
+                repeatKey = k
+                handler.postDelayed(repeatRunnable, LONG_PRESS_MS)
+            }
             k.alt != null || k.more.isNotEmpty() -> {
                 longPressId = id
                 handler.postDelayed(longPressRunnable, LONG_PRESS_MS)
@@ -616,6 +683,7 @@ class KeyboardView(context: Context) : View(context) {
         swipeAnchor.remove(id)
         if (id == repeatId) {
             repeatId = -1
+            repeatKey = null
             handler.removeCallbacks(repeatRunnable)
         }
         if (id == longPressId) {
@@ -643,19 +711,70 @@ class KeyboardView(context: Context) : View(context) {
             CODE_SHIFT -> onShiftTap()
             CODE_DELETE -> listener?.onDelete()
             CODE_ENTER -> listener?.onEnter()
-            CODE_SPACE -> listener?.onSpace()
+            CODE_SPACE -> {
+                if (ctrl != Mod.OFF || alt != Mod.OFF) {
+                    listener?.onCombo(' ', ctrl != Mod.OFF, alt != Mod.OFF)
+                    clearOneShotMods()
+                } else {
+                    listener?.onSpace()
+                }
+            }
+            CODE_ESC, CODE_TAB, CODE_LEFT, CODE_UP, CODE_DOWN, CODE_RIGHT -> fireSpecial(k)
+            CODE_CTRL -> {
+                val now = SystemClock.uptimeMillis()
+                ctrl = tapMod(ctrl, now - lastCtrlTap < 350)
+                lastCtrlTap = now
+            }
+            CODE_ALT -> {
+                val now = SystemClock.uptimeMillis()
+                alt = tapMod(alt, now - lastAltTap < 350)
+                lastAltTap = now
+            }
             CODE_SYMBOLS -> setMode(Mode.SYM1)
             CODE_LETTERS -> setMode(Mode.LETTERS)
             CODE_PAGE -> setMode(if (mode == Mode.SYM1) Mode.SYM2 else Mode.SYM1)
             else -> {
                 val text = if (k.isLetter && shift != Shift.OFF) k.label.uppercase() else k.label
-                listener?.onText(text)
+                if ((ctrl != Mod.OFF || alt != Mod.OFF) && text.length == 1) {
+                    listener?.onCombo(text[0], ctrl != Mod.OFF, alt != Mod.OFF)
+                    clearOneShotMods()
+                } else {
+                    listener?.onText(text)
+                }
                 if (shift == Shift.ONCE) {
                     shift = Shift.OFF
                     autoShifted = false
                 }
             }
         }
+    }
+
+    /** Ketuk sekali: aktif untuk satu tombol. Ketuk dua kali cepat: terkunci. Ketuk lagi: mati. */
+    private fun tapMod(cur: Mod, quick: Boolean): Mod = when {
+        cur == Mod.LOCK -> Mod.OFF
+        cur == Mod.ONCE && quick -> Mod.LOCK
+        cur == Mod.ONCE -> Mod.OFF
+        else -> Mod.ONCE
+    }
+
+    private fun clearOneShotMods() {
+        if (ctrl == Mod.ONCE) ctrl = Mod.OFF
+        if (alt == Mod.ONCE) alt = Mod.OFF
+        invalidate()
+    }
+
+    private fun fireSpecial(k: Key) {
+        val code = when (k.code) {
+            CODE_ESC -> KeyEvent.KEYCODE_ESCAPE
+            CODE_TAB -> KeyEvent.KEYCODE_TAB
+            CODE_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+            CODE_UP -> KeyEvent.KEYCODE_DPAD_UP
+            CODE_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+            CODE_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> return
+        }
+        listener?.onKey(code, ctrl != Mod.OFF, alt != Mod.OFF)
+        clearOneShotMods()
     }
 
     private fun onShiftTap() {
@@ -705,6 +824,7 @@ class KeyboardView(context: Context) : View(context) {
         swipeStart.clear()
         swipeAnchor.clear()
         repeatId = -1
+        repeatKey = null
         longPressId = -1
         closePopup()
     }

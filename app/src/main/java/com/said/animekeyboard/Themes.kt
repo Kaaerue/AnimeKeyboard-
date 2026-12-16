@@ -48,6 +48,37 @@ object Themes {
             col("#0D0D12"), col("#1E1E2A"), col("#2B5560"), col("#15151D"),
             col("#00E5FF"), col("#F2F2F7"), col("#70708A"), col("#001014"),
         ),
+        // tema elemen dan musim (nama Jepang)
+        KeyTheme(
+            "mizu", "Mizu",
+            col("#E6F4F8"), col("#FFFFFF"), col("#A8DDEB"), col("#CBE8F0"),
+            col("#08809F"), col("#123845"), col("#6F97A6"), col("#FFFFFF"),
+        ),
+        KeyTheme(
+            "honoo", "Honoo",
+            col("#1C0F0B"), col("#33201A"), col("#7A3A22"), col("#26150F"),
+            col("#FF7A2F"), col("#FFEDE0"), col("#B58A74"), col("#1C0A02"),
+        ),
+        KeyTheme(
+            "mori", "Mori",
+            col("#0F1C14"), col("#1D3326"), col("#2F5A40"), col("#15261C"),
+            col("#5FD38D"), col("#E4F5EA"), col("#7FA58D"), col("#06210F"),
+        ),
+        KeyTheme(
+            "kaminari", "Kaminari",
+            col("#14161F"), col("#232738"), col("#4A4F73"), col("#1A1D2B"),
+            col("#FFD52E"), col("#F1F3FA"), col("#8A90AD"), col("#231B00"),
+        ),
+        KeyTheme(
+            "momiji", "Momiji",
+            col("#FBF0E4"), col("#FFFDF9"), col("#F0C8A0"), col("#F2DCC4"),
+            col("#C4521F"), col("#4A2A18"), col("#A47E62"), col("#FFFFFF"),
+        ),
+        KeyTheme(
+            "yuki", "Yuki",
+            col("#F1F5FA"), col("#FFFFFF"), col("#C9D8EA"), col("#DEE7F2"),
+            col("#3F6FD0"), col("#24324A"), col("#7F90AA"), col("#FFFFFF"),
+        ),
     )
 
     /**

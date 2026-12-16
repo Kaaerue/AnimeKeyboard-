@@ -161,6 +161,15 @@ class SettingsActivity : Activity() {
             prefs.oneHand = it
             if (it != "off") prefs.oneHandLast = it
         }
+        chipGroupRow(
+            "Baris terminal (Esc, Tab, Ctrl, panah)",
+            listOf("auto" to "Otomatis", "on" to "Selalu", "off" to "Mati"),
+            prefs.terminalMode,
+        ) { prefs.terminalMode = it }
+        note(
+            "Otomatis aktif di Termux, ConnectBot, JuiceSSH, Termius, dan beberapa terminal lain. " +
+                "Ketuk Ctrl atau Alt sekali untuk satu tombol berikutnya, ketuk dua kali cepat untuk mengunci.",
+        )
 
         chipGroupRow("Jenis suara", KeySounds.packs, prefs.soundPack) { id ->
             prefs.soundPack = id
