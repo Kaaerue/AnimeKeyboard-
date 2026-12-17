@@ -47,6 +47,8 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private lateinit var userDict: UserDict
     private lateinit var nextWords: NextWords
     private lateinit var root: LinearLayout
+    private var navBottom = 0
+    private var sidePad = 0
     private lateinit var themedBg: ThemedBackground
     private lateinit var keyboard: KeyboardView
     private lateinit var panel: ExtrasPanel
@@ -156,12 +158,21 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            v.setPadding(0, 0, 0, nav.bottom)
+            navBottom = nav.bottom
+            v.setPadding(sidePad, 0, sidePad, navBottom)
             insets
         }
 
         applyPrefs()
         return root
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (ready()) {
+            applyPrefs()
+            keyboard.requestLayout()
+        }
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -249,9 +260,13 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
         keyboard.theme = t
         keyboard.translucent = bmp != null
-        keyboard.keyHeightDp = prefs.keyHeight
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        keyboard.keyHeightDp = if (land) prefs.landKeyHeight else prefs.keyHeight
         keyboard.keyTextScale = prefs.keyTextScale / 100f
-        keyboard.numberRow = prefs.numberRow
+        keyboard.numberRow = if (land) prefs.landNumberRow else prefs.numberRow
+        val side = if (land) resources.displayMetrics.widthPixels * (100 - prefs.landWidth) / 200 else 0
+        sidePad = side
+        root.setPadding(sidePad, 0, sidePad, navBottom)
         keyboard.popEffect = prefs.popEffect
         keyboard.spaceHold = prefs.switchHold
         keyboard.hapticOn = prefs.haptic

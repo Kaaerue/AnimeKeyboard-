@@ -222,6 +222,9 @@ class SettingsActivity : Activity() {
         switchRow("Efek pop", "Huruf membesar sebentar saat ditekan", prefs.popEffect) { prefs.popEffect = it }
         seekRow("Tinggi tombol", 40, 64, prefs.keyHeight, " dp") { prefs.keyHeight = it }
         seekRow("Ukuran huruf tombol", 80, 130, prefs.keyTextScale, " %") { prefs.keyTextScale = it }
+        switchRow("Baris angka saat horizontal", "Mati secara bawaan supaya layar tidak sempit", prefs.landNumberRow) { prefs.landNumberRow = it }
+        seekRow("Tinggi tombol saat horizontal", 28, 56, prefs.landKeyHeight, " dp") { prefs.landKeyHeight = it }
+        seekRow("Lebar keyboard saat horizontal", 50, 100, prefs.landWidth, " %") { prefs.landWidth = it }
         chipGroupRow(
             "Mode satu tangan",
             listOf("off" to "Mati", "left" to "Keyboard di kiri", "right" to "Keyboard di kanan"),

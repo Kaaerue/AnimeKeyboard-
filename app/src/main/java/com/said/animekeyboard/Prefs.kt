@@ -39,6 +39,20 @@ class Prefs(private val ctx: Context) {
         get() = sp.getInt("key_height", 48)
         set(v) = sp.edit().putInt("key_height", v).apply()
 
+    /** Pengaturan khusus layar horizontal (landscape). */
+    var landKeyHeight: Int
+        get() = sp.getInt("land_key_height", 38)
+        set(v) = sp.edit().putInt("land_key_height", v).apply()
+
+    var landNumberRow: Boolean
+        get() = sp.getBoolean("land_number_row", false)
+        set(v) = sp.edit().putBoolean("land_number_row", v).apply()
+
+    /** Lebar keyboard saat horizontal, persen layar (50-100), di tengah. */
+    var landWidth: Int
+        get() = sp.getInt("land_width", 100)
+        set(v) = sp.edit().putInt("land_width", v).apply()
+
     /** Ukuran huruf di tombol, persen dari ukuran normal (80-130). */
     var keyTextScale: Int
         get() = sp.getInt("key_text_scale", 100)
@@ -352,7 +366,7 @@ class Prefs(private val ctx: Context) {
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
             "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
-            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode", "double_space", "expand_abbrev", "switch_hold", "switch_button", "tb_custom", "tb_texts",
+            "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode", "double_space", "expand_abbrev", "switch_hold", "switch_button", "tb_custom", "tb_texts", "land_key_height", "land_number_row", "land_width",
         )
 
         fun backgroundFile(ctx: Context): File = File(ctx.filesDir, "keyboard_bg.jpg")
