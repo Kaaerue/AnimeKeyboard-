@@ -17,6 +17,14 @@
 
 Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua jalan offline, tanpa akun, tanpa iklan, dan tanpa library UI tambahan. Seluruh tampilannya digambar langsung dengan Canvas, jadi ringan.
 
+## Baru di 2.3
+
+- **Pengelompokan wajah di panel Galeri** — tab Wajah kini memindai foto dan mengelompokkannya per orang, sepenuhnya offline di perangkat: deteksi wajah BlazeFace (Google MediaPipe) + vektor identitas Intel face-reidentification-retail-0095, keduanya Apache-2.0 (atribusi di berkas `NOTICE`; model diunduh dan diverifikasi SHA-256 saat build, lalu dibundel ke APK). Pindai bertahap dari foto terbaru dengan cache per foto, progress, dan tombol batal; hasil sebagian tetap tersimpan. Kelompok bisa diberi nama, digabungkan, dan wajah yang salah kelompok bisa dikeluarkan; data wajah bisa dihapus kapan saja dari tab Wajah
+- **Izin galeri** — atas persetujuan pengguna, aplikasi kini meminta izin membaca foto (`READ_MEDIA_IMAGES`, akses sebagian Android 14 didukung, `READ_EXTERNAL_STORAGE` untuk Android lama) hanya saat panel Galeri dibuka, supaya foto perangkat tampil langsung dan bisa dipindai wajahnya. Tetap **tanpa izin internet dan tanpa izin kamera**; foto tidak dikirim ke mana pun dan izin bisa dicabut dari pengaturan sistem. Tanpa izin, pemilih foto manual tahap 2.2 tetap tersedia
+- **Album nyata** — tab Album menampilkan folder foto perangkat (bucket MediaStore) beserta jumlah dan sampulnya; ketuk album untuk melihat isinya di tab Foto
+- **Jujur soal akurasi** — pengelompokan memakai ambang konservatif supaya orang berbeda tidak mudah tercampur, tapi hasilnya tidak setara Google Photos: foto miring, gelap, atau wajah terlalu kecil bisa meleset atau terlewat, dan ringkasan pindai menyebutkannya. Koreksi manual menutup sisanya
+- APK membesar karena model wajah + runtime TensorFlow Lite dibundel (sebelumnya ±1,9 MB); hanya ABI `arm64-v8a` dan `armeabi-v7a` yang disertakan
+
 ## Baru di 2.2
 
 - **Dua panel besar: Keyboard ⇄ Galeri** — pemilih tersegmentasi di atas aplikasi; panel terakhir yang dibuka diingat, dan navigasi bawah berganti mengikuti panelnya (Keyboard: Beranda, Tema, Keyboard, Teks, Lainnya; Galeri: Foto, Wajah, Album, Favorit). Semua pengaturan lama tetap sama
@@ -63,7 +71,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Tombol toolbar kustom**: pilih Pilih semua, Salin, Potong, Tempel, Hapus kata, Ubah あ⇄ア, atau teks cepat (kaomoji, salam) sebagai tombol di toolbar
 - **Suara dari file sendiri**: pilih MP3, OGG, atau WAV pendek sebagai bunyi tombol
 - **Aplikasi pengaturan dua panel** (Keyboard ⇄ Galeri) bertema Material 3 Expressive, navigasi bawah melayang yang berganti per panel, banner gradien tiap tab, kolom coba ketik, dan tombol atur ulang
-- **Panel Galeri**: foto pilihanmu lewat pemilih foto sistem, grid thumbnail, favorit, dan filter Semua/Favorit — tanpa izin galeri/internet; pengelompokan per wajah menyusul
+- **Panel Galeri**: foto perangkat langsung dari MediaStore (dengan izin galeri) plus foto pilihan manual lewat pemilih foto sistem, grid thumbnail, favorit, filter Semua/Favorit, album per folder, dan pengelompokan foto per wajah yang berjalan offline di perangkat
 - **Pratinjau & cari**: pratinjau keyboard langsung berubah saat tema dipilih; kolom cari di Beranda untuk lompat ke pengaturan (mis. "getar")
 - **Mode horizontal**: tinggi tombol, baris angka, dan lebar keyboard bisa diatur sendiri saat HP dimiringkan
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
@@ -154,4 +162,5 @@ Semua kode ada di `app/src/main/java/com/said/animekeyboard/`.
 - Tidak meminta izin internet, jadi tidak ada data yang keluar dari perangkat.
 - Riwayat clipboard hanya ada di memori dan hilang saat keyboard dihentikan. Yang disimpan di perangkat hanya item yang kamu sematkan, sampai kamu melepasnya. Teks yang ditandai sensitif oleh aplikasi lain tidak ditangkap.
 - Kamus pribadi disimpan di file lokal milik aplikasi dan tidak pernah dikirim ke mana pun. Fitur ini mati sendiri di kolom password, email, URL, dan terminal, bisa dimatikan, dan isinya bisa dihapus kapan saja.
-- Panel Galeri hanya menyimpan URI foto yang kamu pilih sendiri lewat pemilih foto sistem (tanpa izin galeri). File foto tidak disalin dan tidak dikirim ke mana pun; melepas foto dari galeri aplikasi tidak menghapus file aslinya.
+- Panel Galeri membaca foto perangkat hanya bila kamu memberi izin galeri, dan hanya untuk ditampilkan serta dikelompokkan per wajah secara offline. File foto tidak disalin dan tidak dikirim ke mana pun; menyembunyikan/melepas foto dari galeri aplikasi tidak menghapus file aslinya, dan izin bisa dicabut kapan saja dari pengaturan sistem.
+- Data wajah (kelompok orang dan vektor wajah) disimpan hanya di penyimpanan lokal aplikasi dan bisa dihapus kapan saja dari tab Wajah. Model wajahnya BlazeFace (Google MediaPipe) dan face-reidentification-retail-0095 (Intel Open Model Zoo), keduanya Apache-2.0 — lihat berkas `NOTICE`.
