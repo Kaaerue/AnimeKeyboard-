@@ -17,6 +17,12 @@
 
 Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua jalan offline, tanpa akun, tanpa iklan, dan tanpa library UI tambahan. Seluruh tampilannya digambar langsung dengan Canvas, jadi ringan.
 
+## Baru di 2.1
+
+- **Ikon dipoles**: ikon toolbar (emoji, kaomoji, frasa, klip, gaya teks, satu tangan, privat, bola dunia, gerigi) dan ikon navigasi pengaturan digambar ulang supaya konsisten, membulat, dan terbaca jelas di ukuran kecil — gerigi kini benar-benar berbentuk roda gigi, palet punya lubang jempol
+- **Shortcut aksi cepat kini ikon**: Pilih semua, Salin, Potong, Tempel, dan Hapus kata tampil sebagai ikon (bukan label teks), jadi toolbar lebih ringkas dan seragam
+- **Bayangan navigasi melayang diperbaiki**: bayangan pil navigasi bawah kini mengikuti bentuk pilnya, tidak ada lagi kesan kotak persegi di sekelilingnya
+
 ## Baru di 2.0
 
 - **Tampilan pengaturan didesain ulang** dengan gaya anime yang lebih ekspresif, tapi tetap rapi dan tertata
