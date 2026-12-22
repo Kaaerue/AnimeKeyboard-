@@ -43,7 +43,7 @@ class KeyboardView(context: Context) : View(context) {
         fun onSwitchKeyboard()
     }
 
-    private enum class Mode { LETTERS, SYM1, SYM2 }
+    private enum class Mode { LETTERS, SYM1, SYM2, NUM }
     private enum class Shift { OFF, ONCE, CAPS }
     private enum class Mod { OFF, ONCE, LOCK }
 
@@ -336,7 +336,7 @@ class KeyboardView(context: Context) : View(context) {
 
     fun showLetters() = setMode(Mode.LETTERS)
 
-    fun showSymbols() = setMode(Mode.SYM1)
+    fun showNumpad() = setMode(Mode.NUM)
 
     /** Lepas Ctrl dan Alt (dipanggil saat pindah kolom ketik). */
     fun resetModifiers() {
@@ -384,7 +384,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun moreFor(ch: Char): List<String> = when (mode) {
         Mode.LETTERS -> LETTER_MORE[ch].orEmpty()
         Mode.SYM1 -> SYMBOL_MORE[ch].orEmpty()
-        Mode.SYM2 -> emptyList()
+        Mode.SYM2, Mode.NUM -> emptyList()
     }
 
     private fun bottomRow(left: Key): List<Key> = listOf(
@@ -405,7 +405,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun buildRows(): List<List<Key>> {
         val out = ArrayList<List<Key>>()
-        if (terminalMode) out.add(terminalRow())
+        if (terminalMode && mode != Mode.NUM) out.add(terminalRow())
         when (mode) {
             Mode.LETTERS -> {
                 if (numberRow) out.add(chars("1234567890"))
@@ -425,6 +425,20 @@ class KeyboardView(context: Context) : View(context) {
                 out.add(chars("~_=^`♡♥★☆♪"))
                 out.add(listOf(Key("2/2", CODE_PAGE, 1f)) + chars("<>{}[]|\\") + Key("⌫", CODE_DELETE, 1f))
                 out.add(bottomRow(Key("ABC", CODE_LETTERS, 1.5f)))
+            }
+            Mode.NUM -> {
+                out.add(chars("123") + Key("-", more = listOf("_", "/", ":")))
+                out.add(chars("456") + Key("+", more = listOf("*", "#", "(", ")")))
+                out.add(chars("789") + Key("⌫", CODE_DELETE))
+                out.add(
+                    listOf(
+                        Key("ABC", CODE_LETTERS),
+                        Key(","),
+                        Key("0", more = listOf("+")),
+                        Key(".", more = listOf("/", ":")),
+                        Key("⏎", CODE_ENTER),
+                    ),
+                )
             }
         }
         return out

@@ -97,6 +97,8 @@ Butuh JDK 17 dan Android SDK 34.
 
 Atau buka folder ini di Android Studio lalu jalankan.
 
+APK rilis ditandatangani lewat GitHub Secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, dan `KEY_PASSWORD`. Build lokal tanpa kunci memakai kunci debug.
+
 ## Struktur kode
 
 Semua kode ada di `app/src/main/java/com/said/animekeyboard/`.

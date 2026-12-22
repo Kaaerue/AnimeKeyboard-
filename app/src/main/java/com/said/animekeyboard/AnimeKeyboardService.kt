@@ -87,6 +87,10 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     // koreksi otomatis terakhir (asli, hasil) supaya bisa dibatalkan dengan backspace
     private var undoCorrection: Pair<String, String>? = null
     private var suggestAllowed = true
+    /** Aplikasi minta tidak belajar dari ketikan (tab samaran/incognito). */
+    private var noLearn = false
+    /** Salinan dari kolom incognito, jangan masuk riwayat walau sudah pindah kolom. */
+    private var skippedClip: String? = null
     private val suggestOk: Boolean get() = suggestAllowed && !privateMode
 
     private val clips = ArrayList<String>()
@@ -199,12 +203,16 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         suggestAllowed = cls == InputType.TYPE_CLASS_TEXT && !isPassword && !isUriOrEmail &&
             (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
 
+        noLearn = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+
         hidePanel()
 
         if (!restarting) {
             if (kana != Kana.OFF && (isPassword || cls != InputType.TYPE_CLASS_TEXT)) setKana(Kana.OFF)
-            if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) {
-                keyboard.showSymbols()
+            if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE ||
+                cls == InputType.TYPE_CLASS_DATETIME
+            ) {
+                keyboard.showNumpad()
             } else {
                 keyboard.showLetters()
             }
@@ -657,7 +665,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         return merged.map { cand ->
             val cased = Suggester.applyCase(word, cand)
             cased to {
-                if (prev != null) nextWords.learn(prev, cased)
+                if (prev != null && !noLearn) nextWords.learn(prev, cased)
                 replaceWord(word.length, "$cased ")
             }
         }
@@ -671,7 +679,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         val prev = previousWord(before, before.length >= 32) ?: return emptyList()
         return nextWords.predict(prev, 3).map { cand ->
             cand to {
-                nextWords.learn(prev, cand)
+                if (!noLearn) nextWords.learn(prev, cand)
                 replaceWord(0, "$cand ")
             }
         }
@@ -782,7 +790,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     /** Catat kata yang baru selesai diketik ke kamus pribadi (tidak di kolom password/email/URL). */
     private fun learnWord(learnPairs: Boolean = true) {
-        if (!prefs.learnWords || !prefs.suggestOn || !suggestOk || kana != Kana.OFF) return
+        if (!prefs.learnWords || !prefs.suggestOn || !suggestOk || kana != Kana.OFF || noLearn) return
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(60, 0)?.toString() ?: return
         val word = Suggester.trailingWord(before)
@@ -1285,7 +1293,9 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     override fun recentEmoji(): List<String> = prefs.recentEmoji
 
-    override fun pushRecentEmoji(emoji: String) = prefs.pushRecentEmoji(emoji)
+    override fun pushRecentEmoji(emoji: String) {
+        if (!noLearn) prefs.pushRecentEmoji(emoji)
+    }
 
     // --------------------------------------------------------------- helpers
 
@@ -1303,7 +1313,11 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         ) return
         val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
         if (text.isEmpty() || text.length > 2000) return
-        if (text in prefs.pinnedClips) return
+        if (noLearn) {
+            skippedClip = text
+            return
+        }
+        if (text == skippedClip || text in prefs.pinnedClips) return
         clips.remove(text)
         clips.add(0, text)
         while (clips.size > 20) clips.removeAt(clips.lastIndex)

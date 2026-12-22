@@ -11,12 +11,12 @@ android {
         applicationId = "com.said.animekeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.6"
+        versionCode = 11
+        versionName = "1.7"
     }
 
-    // Signing: pakai kunci sendiri dari environment (GitHub Secrets) kalau ada,
-    // kalau tidak, pakai keystore bawaan repo (app/animekeyboard.keystore).
+    // Signing: kunci hanya dari environment (GitHub Secrets).
+    // Build lokal tanpa kunci memakai kunci debug.
     val keystorePath = System.getenv("KEYSTORE_FILE")
     signingConfigs {
         create("release") {
@@ -25,11 +25,6 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
-            } else {
-                storeFile = file("animekeyboard.keystore")
-                storePassword = "animekeyboard"
-                keyAlias = "animekb"
-                keyPassword = "animekeyboard"
             }
         }
     }
@@ -37,7 +32,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(if (keystorePath.isNullOrEmpty()) "debug" else "release")
         }
     }
 
