@@ -13,6 +13,11 @@ class Prefs(private val ctx: Context) {
         get() = sp.getString("theme", "sakura") ?: "sakura"
         set(v) = sp.edit().putString("theme", v).apply()
 
+    /** Panel besar terakhir dibuka di aplikasi: keyboard | galeri. */
+    var lastPanel: String
+        get() = sp.getString("last_panel", "keyboard") ?: "keyboard"
+        set(v) = sp.edit().putString("last_panel", v).apply()
+
     var haptic: Boolean
         get() = sp.getBoolean("haptic", true)
         set(v) = sp.edit().putBoolean("haptic", v).apply()
