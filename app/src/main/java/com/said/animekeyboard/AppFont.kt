@@ -31,9 +31,15 @@ object AppFont {
     /** Terapkan font ke semua TextView di bawah [root]. Teks yang tebal memakai Bold asli, bukan tebal buatan. */
     fun apply(root: View) {
         if (root is TextView) {
-            val isBold = root.typeface?.isBold == true
-            if (isBold) root.setTypeface(bold(root.context), Typeface.NORMAL)
-            else root.setTypeface(get(root.context), Typeface.NORMAL)
+            val current = root.typeface
+            // idempoten: yang sudah memakai font aplikasi jangan diubah lagi
+            // (font Bold tersimpan sebagai NORMAL, jadi apply kedua bisa
+            // keliru menurunkannya jadi Regular)
+            if (current !== bold(root.context) && current !== get(root.context)) {
+                val isBold = current?.isBold == true
+                if (isBold) root.setTypeface(bold(root.context), Typeface.NORMAL)
+                else root.setTypeface(get(root.context), Typeface.NORMAL)
+            }
         }
         if (root is ViewGroup) {
             for (i in 0 until root.childCount) apply(root.getChildAt(i))

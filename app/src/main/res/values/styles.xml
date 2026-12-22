@@ -3,7 +3,7 @@
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">#5865F2</item>
         <item name="android:colorPrimary">#5865F2</item>
-        <item name="android:statusBarColor">#F5F6F8</item>
+        <item name="android:statusBarColor">#F4F5F9</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

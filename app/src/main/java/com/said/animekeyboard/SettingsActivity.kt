@@ -18,10 +18,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
@@ -64,11 +64,11 @@ class SettingsActivity : Activity() {
     private var accentRaw = 0xFF5865F2.toInt() // aksen asli tema, untuk gradien dan dekorasi
     private var accent2 = 0xFF8E7CF3.toInt() // ujung gradien (hue aksen digeser)
     private var onAccent = Color.WHITE // warna teks/ikon di atas gradien aksen
-    private var bgColor = 0xFFF5F6F8.toInt()
+    private var bgColor = 0xFFF4F5F9.toInt()
     private var card = Color.WHITE
-    private var ink = 0xFF1F2430.toInt()
-    private var sub = 0xFF5F6779.toInt()
-    private var hair = 0xFFE6E8EE.toInt()
+    private var ink = 0xFF1C2130.toInt()
+    private var sub = 0xFF59637A.toInt()
+    private var hair = 0xFFE2E5EF.toInt()
     private var soft = 0xFFE8EBFF.toInt()
     private var trackOff = 0xFFD3D6DE.toInt()
     private var danger = 0xFFC62828.toInt()
@@ -91,6 +91,13 @@ class SettingsActivity : Activity() {
         Icon.TEXT to "Teks", Icon.MORE to "Lainnya",
     )
 
+    // token desain: satu skala radius/spasi untuk seluruh layar pengaturan
+    private val radiusBanner = 28f
+    private val radiusCard = 24f
+    private val radiusControl = 16f
+    private val radiusChip = 24f
+    private var homePreview: ThemePreview? = null
+
     private var refreshSwatches: () -> Unit = {}
     private var refreshEditor: () -> Unit = {}
     private var refreshPreview: () -> Unit = {}
@@ -110,11 +117,11 @@ class SettingsActivity : Activity() {
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         if (dark) {
-            bgColor = 0xFF12141A.toInt()
-            card = 0xFF1B1E27.toInt()
-            ink = 0xFFECEEF5.toInt()
-            sub = 0xFFA8B0C2.toInt()
-            hair = 0xFF2A2E3A.toInt()
+            bgColor = 0xFF101218.toInt()
+            card = 0xFF1A1D27.toInt()
+            ink = 0xFFEEF0F7.toInt()
+            sub = 0xFFABB3C6.toInt()
+            hair = 0xFF2B2F3D.toInt()
             trackOff = 0xFF3A3F4E.toInt()
             danger = 0xFFFF8A80.toInt()
         }
@@ -127,8 +134,8 @@ class SettingsActivity : Activity() {
         } else {
             Color.WHITE
         }
-        soft = blend(card, accentRaw, if (dark) 0.24f else 0.15f)
-        bgColor = blend(bgColor, accentRaw, if (dark) 0.07f else 0.05f)
+        soft = blend(card, accentRaw, if (dark) 0.20f else 0.11f)
+        bgColor = blend(bgColor, accentRaw, if (dark) 0.05f else 0.035f)
         hair = blend(hair, accentRaw, 0.10f)
         dangerSoft = blend(card, danger, if (dark) 0.20f else 0.10f)
     }
@@ -196,22 +203,16 @@ class SettingsActivity : Activity() {
         startPage() // Beranda
         buildHero()
         buildSearch()
+        buildQuickActions()
 
         section("Pasang keyboard", Icon.DONE, desc = "Dua langkah supaya Anime Keyboard siap dipakai.")
         buildSetup()
 
         section("Coba keyboard", Icon.KEYBOARD, desc = "Tes langsung gaya, saran kata, dan mode kana di sini.")
-        val tryBox = EditText(this).apply {
-            hint = "Ketuk di sini untuk mencoba mengetik"
-            setHintTextColor(sub)
-            setTextColor(ink)
-            textSize = 15f
+        val tryBox = inputField("Ketuk di sini untuk mencoba mengetik", lines = 3).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            minLines = 3
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(bgColor, 18f, hair)
+            contentDescription = "Kolom coba ketik"
         }
         target.addView(tryBox, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10); bottomMargin = dp(4) })
         note("Kalau yang muncul bukan Anime Keyboard, selesaikan dulu langkah pasang di atas.")
@@ -320,17 +321,9 @@ class SettingsActivity : Activity() {
             }
         }
         note("Teks cepat: satu per baris (maksimal 3), misalnya kaomoji atau salam. Ketuk tombolnya untuk menempel teks itu.")
-        val quickTexts = EditText(this).apply {
+        val quickTexts = inputField("contoh: (｡•̀ᴗ-)✧", lines = 2).apply {
             setText(prefs.customToolTexts)
-            hint = "contoh: (｡•̀ᴗ-)✧"
-            setHintTextColor(sub)
-            setTextColor(ink)
             textSize = 14f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 2
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(bgColor, 18f, hair)
             doAfterTextChanged { prefs.customToolTexts = it?.toString().orEmpty() }
         }
         target.addView(quickTexts, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
@@ -446,7 +439,7 @@ class SettingsActivity : Activity() {
                         toast("Kamus pribadi dikosongkan")
                     }
                     .setNegativeButton("Batal", null)
-                    .show()
+                    .show().also { styleDialog(it) }
             },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(6) },
         )
@@ -467,34 +460,18 @@ class SettingsActivity : Activity() {
         section("Frasa dan kaomoji", Icon.CHAT, desc = "Koleksi buatanmu yang muncul di panel keyboard.")
         subHeader("Frasa kustom")
         note("Satu frasa per baris. Muncul di tab Frasa pada keyboard.")
-        val phrases = EditText(this).apply {
+        val phrases = inputField("contoh: Otsukaresama desu!", lines = 3).apply {
             setText(prefs.customPhrases)
-            hint = "contoh: Otsukaresama desu!"
-            setHintTextColor(sub)
-            setTextColor(ink)
             textSize = 14f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(bgColor, 18f, hair)
             doAfterTextChanged { prefs.customPhrases = it?.toString().orEmpty() }
         }
         target.addView(phrases, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
         subHeader("Kaomoji sendiri")
         note("Satu kaomoji per baris. Muncul di tab Kaomoji pada keyboard, tepat di bawah Favorit.")
-        val kaomoji = EditText(this).apply {
+        val kaomoji = inputField("contoh: (｡•̀ᴗ-)✧", lines = 3).apply {
             setText(prefs.customKaomoji)
-            hint = "contoh: (｡•̀ᴗ-)✧"
-            setHintTextColor(sub)
-            setTextColor(ink)
             textSize = 14f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 3
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(bgColor, 18f, hair)
             doAfterTextChanged { prefs.customKaomoji = it?.toString().orEmpty() }
         }
         target.addView(kaomoji, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) })
@@ -564,7 +541,7 @@ class SettingsActivity : Activity() {
                     recreate()
                 }
                 .setNegativeButton("Batal", null)
-                .show()
+                .show().also { styleDialog(it) }
         }
 
         buildTabs(savedInstanceState)
@@ -576,6 +553,7 @@ class SettingsActivity : Activity() {
         refreshDict()
         refreshSwatches()
         refreshEditor()
+        refreshPreview()
     }
 
     override fun onDestroy() {
@@ -617,10 +595,87 @@ class SettingsActivity : Activity() {
     private fun ripple(base: Drawable): Drawable =
         RippleDrawable(ColorStateList.valueOf(withAlpha(accent, 48)), base, null)
 
+    /** Ripple yang terpotong mengikuti sudut membulat permukaan di bawahnya. */
+    private fun rippleMasked(base: Drawable, radiusDp: Float): Drawable {
+        val mask = GradientDrawable().apply {
+            cornerRadius = dpF(radiusDp)
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(ColorStateList.valueOf(withAlpha(accent, 52)), base, mask)
+    }
+
+    /** Latar kolom isian: garis halus, berubah aksen saat kolom sedang fokus. */
+    private fun fieldBackground(): Drawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), rounded(card, radiusControl, accent, 2))
+        addState(intArrayOf(), rounded(bgColor, radiusControl, hair))
+    }
+
+    /** Kolom isian teks dengan gaya yang sama di semua tab. */
+    private fun inputField(hintText: String, lines: Int = 1): EditText = EditText(this).apply {
+        hint = hintText
+        setHintTextColor(sub)
+        setTextColor(ink)
+        textSize = 15f
+        setLineSpacing(0f, 1.15f)
+        if (lines > 1) {
+            minLines = lines
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        } else {
+            minHeight = dp(52)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        setPadding(dp(16), dp(13), dp(16), dp(13))
+        background = fieldBackground()
+        highlightColor = withAlpha(accent, 72)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            textCursorDrawable = GradientDrawable().apply {
+                setColor(accent)
+                setSize(dp(2), dp(20))
+            }
+        }
+    }
+
+    /** Samakan rupa dialog bawaan dengan kartu aplikasi (sudut, warna, tombol aksen). */
+    private fun styleDialog(dialog: AlertDialog) {
+        dialog.window?.setBackgroundDrawable(rounded(card, radiusCard, hair))
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(sub)
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(sub)
+    }
+
+    /** Keadaan kosong yang rapi: ikon lembut, judul, dan penjelasan singkat. */
+    private fun emptyState(icon: Icon, title: String, desc: String): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = rounded(bgColor, radiusControl, hair)
+        }
+        val badge = FrameLayout(this).apply { background = rounded(soft, 16f) }
+        badge.addView(
+            IconView(this, icon).apply { tint = accent; iconSizeDp = 20f },
+            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER),
+        )
+        box.addView(badge, LinearLayout.LayoutParams(dp(40), dp(40)))
+        box.addView(label(title, 15f, ink, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        })
+        box.addView(label(desc, 13f, sub, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        })
+        AppFont.apply(box)
+        return box
+    }
+
     private fun label(text: String, sizeSp: Float, color: Int, bold: Boolean): TextView =
         TextView(this).apply {
             this.text = text
             textSize = sizeSp
+            setLineSpacing(0f, 1.12f)
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
@@ -638,7 +693,7 @@ class SettingsActivity : Activity() {
     private fun startPage() {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(24))
+            setPadding(dp(16), dp(16), dp(16), dp(28))
         }
         val sv = ScrollView(this).apply {
             setBackgroundColor(bgColor)
@@ -659,23 +714,24 @@ class SettingsActivity : Activity() {
         // bayangannya mengikuti bentuk pil, bukan kotak persegi view-nya
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(card, 32f, hair)
-            elevation = dpF(6f)
-            roundedOutline(32f)
+            background = rounded(card, radiusBanner, hair)
+            elevation = dpF(8f)
+            roundedOutline(radiusBanner)
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         tabSpecs.forEachIndexed { i, (icon, name) ->
-            val iv = IconView(this, icon).apply { iconSizeDp = 21f }
-            val lbl = label(name, 11f, sub, true).apply { gravity = Gravity.CENTER }
+            val iv = IconView(this, icon).apply { iconSizeDp = 22f }
+            val lbl = label(name, 11.5f, sub, true).apply { gravity = Gravity.CENTER }
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(2), dp(7), dp(2), dp(5))
-                contentDescription = name
+                gravity = Gravity.CENTER
+                minimumHeight = dp(56)
+                setPadding(dp(2), dp(7), dp(2), dp(6))
+                contentDescription = "Tab $name"
                 setOnClickListener { selectTab(i) }
             }
-            item.addView(iv, LinearLayout.LayoutParams(dp(30), dp(24)))
-            item.addView(lbl, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(1) })
+            item.addView(iv, LinearLayout.LayoutParams(dp(30), dp(25)))
+            item.addView(lbl, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
             bar.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
             tabs.add(Tab(item, iv, lbl))
         }
@@ -688,10 +744,10 @@ class SettingsActivity : Activity() {
         root.addView(
             bar,
             LinearLayout.LayoutParams(MATCH, WRAP).apply {
-                leftMargin = dp(14)
-                rightMargin = dp(14)
-                topMargin = dp(4)
-                bottomMargin = dp(12)
+                leftMargin = dp(16)
+                rightMargin = dp(16)
+                topMargin = dp(6)
+                bottomMargin = dp(14)
             },
         )
         AppFont.apply(root)
@@ -714,14 +770,27 @@ class SettingsActivity : Activity() {
     }
 
     private fun selectTab(i: Int) {
+        val changed = i != currentTab
         currentTab = i
         pages.forEachIndexed { idx, p -> p.visibility = if (idx == i) View.VISIBLE else View.GONE }
         tabs.forEachIndexed { idx, t ->
             val on = idx == i
-            t.item.background = if (on) gradient(26f) else ripple(rounded(card, 26f))
+            t.item.background = if (on) {
+                rippleMasked(gradient(radiusCard), radiusCard)
+            } else {
+                rippleMasked(rounded(card, radiusCard), radiusCard)
+            }
             t.item.isSelected = on
             t.icon.tint = if (on) onAccent else sub
+            t.icon.filled = on
             t.label.setTextColor(if (on) onAccent else sub)
+        }
+        // transisi halaman yang halus: memudar sambil naik sedikit
+        if (changed && pages[i].width > 0) {
+            val page = pages[i]
+            page.alpha = 0f
+            page.translationY = dpF(10f)
+            page.animate().alpha(1f).translationY(0f).setDuration(220).start()
         }
     }
 
@@ -736,10 +805,10 @@ class SettingsActivity : Activity() {
     private fun buildSearch() {
         val results = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(card, 24f, hair)
-            elevation = dpF(if (dark) 0f else 2f)
-            roundedOutline(24f)
-            setPadding(dp(16), dp(4), dp(16), dp(4))
+            background = rounded(card, radiusCard, hair)
+            elevation = dpF(if (dark) 0f else 1f)
+            roundedOutline(radiusCard)
+            setPadding(dp(16), dp(6), dp(16), dp(6))
             visibility = View.GONE
         }
         val box = EditText(this).apply {
@@ -751,19 +820,32 @@ class SettingsActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             contentDescription = "Cari pengaturan"
-            setPadding(dp(48), dp(14), dp(16), dp(14))
+            minHeight = dp(56)
+            setPadding(dp(50), dp(14), dp(50), dp(14))
             background = null
         }
         val searchWrap = FrameLayout(this).apply {
-            background = rounded(card, 28f, hair)
-            elevation = dpF(if (dark) 0f else 2f)
-            roundedOutline(28f)
+            background = rounded(card, radiusCard, hair)
+            elevation = dpF(if (dark) 0f else 1f)
+            roundedOutline(radiusCard)
         }
         searchWrap.addView(
-            label("⌕", 22f, accent, true).apply { gravity = Gravity.CENTER },
-            FrameLayout.LayoutParams(dp(48), MATCH, Gravity.START or Gravity.CENTER_VERTICAL),
+            IconView(this, Icon.SEARCH).apply { tint = accent; iconSizeDp = 21f },
+            FrameLayout.LayoutParams(dp(50), MATCH, Gravity.START or Gravity.CENTER_VERTICAL),
         )
         searchWrap.addView(box, FrameLayout.LayoutParams(MATCH, WRAP))
+        val clear = label("×", 24f, sub, true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Hapus pencarian"
+            visibility = View.GONE
+            background = rippleMasked(rounded(soft, radiusChip), radiusChip)
+            setOnClickListener { box.setText("") }
+        }
+        searchWrap.addView(
+            clear,
+            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END or Gravity.CENTER_VERTICAL)
+                .apply { rightMargin = dp(8) },
+        )
         target.addView(searchWrap, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
         target.addView(results, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         val home = col
@@ -816,6 +898,7 @@ class SettingsActivity : Activity() {
             override fun afterTextChanged(e: android.text.Editable?) {
                 val q = e.toString().trim().lowercase()
                 val on = q.isNotEmpty()
+                clear.visibility = if (on) View.VISIBLE else View.GONE
                 for (i in resultsAt + 1 until home.childCount) {
                     home.getChildAt(i).visibility = if (on) View.GONE else View.VISIBLE
                 }
@@ -827,14 +910,21 @@ class SettingsActivity : Activity() {
                     .sortedBy { if (words.all { w -> f0(it, w) }) 0 else 1 }
                     .take(8)
                 if (hits.isEmpty()) {
-                    results.addView(label("Tidak ada yang cocok.", 14f, sub, false).apply { setPadding(0, dp(12), 0, dp(12)) })
+                    results.addView(
+                        emptyState(
+                            Icon.SEARCH, "Tidak ada yang cocok",
+                            "Coba kata lain, misalnya \"getar\", \"suara\", atau \"tema\".",
+                        ),
+                        LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10); bottomMargin = dp(10) },
+                    )
                 }
                 for (f in hits) {
                     val row = LinearLayout(this@SettingsActivity).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(0, dp(12), 0, dp(12))
-                        background = ripple(transparent())
+                        minimumHeight = dp(56)
+                        setPadding(dp(4), dp(12), dp(4), dp(12))
+                        background = rippleMasked(rounded(card, radiusControl), radiusControl)
                         setOnClickListener { jump(f) }
                     }
                     row.addView(label(f.title, 15f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -853,43 +943,42 @@ class SettingsActivity : Activity() {
 
     private fun buildHero() {
         val box = FrameLayout(this).apply {
-            background = gradient(28f)
-            roundedOutline(28f)
+            background = gradient(radiusBanner)
+            roundedOutline(radiusBanner)
             elevation = dpF(if (dark) 0f else 3f)
-            setPadding(dp(22), dp(24), dp(22), dp(22))
+            setPadding(dp(22), dp(22), dp(22), dp(20))
         }
         box.addView(HeroDecor(this), FrameLayout.LayoutParams(MATCH, MATCH))
 
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(label("Anime Keyboard", 28f, onAccent, true))
         texts.addView(
-            label("Emoji, kaomoji, mode ひらがな, saran kata, dan tema buatanmu sendiri.", 14f, withAlpha(onAccent, 225), false)
-                .apply { setPadding(0, dp(6), dp(48), 0) },
+            label("KEYBOARD OFFLINE  ✿  INDONESIA · INGGRIS · JEPANG", 11f, withAlpha(onAccent, 215), true)
+                .apply { letterSpacing = 0.08f },
+        )
+        texts.addView(label("Anime Keyboard", 29f, onAccent, true).apply { setPadding(0, dp(6), 0, 0) })
+        texts.addView(
+            label("Emoji, kaomoji, mode ひらがな, saran kata, dan tema buatanmu sendiri.", 14f, withAlpha(onAccent, 228), false)
+                .apply { setPadding(0, dp(5), dp(44), 0) },
         )
 
-        // status keyboard dan versi, sebaris
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val chipBg = if (onAccent == Color.WHITE) withAlpha(Color.WHITE, 60) else withAlpha(Color.BLACK, 36)
-        val status = label("", 12f, onAccent, true).apply {
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-            background = rounded(chipBg, 12f)
+        // chip status: keadaan keyboard, tema aktif, versi, dan janji privasi
+        val chipBg = if (onAccent == Color.WHITE) withAlpha(Color.WHITE, 58) else withAlpha(Color.BLACK, 34)
+        fun heroChip(text: String): TextView = label(text, 12f, onAccent, true).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = rounded(chipBg, radiusChip)
         }
+        val chips = FlowLayout(this).apply { hGap = dp(8); vGap = dp(8) }
+        val status = heroChip("")
         chips.addView(status)
+        chips.addView(heroChip("✿  Tema " + prefs.theme.name))
         val version = try {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
         }
-        if (!version.isNullOrEmpty()) {
-            chips.addView(
-                label("Versi $version", 12f, onAccent, true).apply {
-                    setPadding(dp(12), dp(5), dp(12), dp(5))
-                    background = rounded(chipBg, 12f)
-                },
-                LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) },
-            )
-        }
-        texts.addView(chips, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(16) })
+        if (!version.isNullOrEmpty()) chips.addView(heroChip("Versi $version"))
+        chips.addView(heroChip("Offline · tanpa izin internet"))
+        texts.addView(chips, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
         setupRefresh.add {
             status.text = when {
                 isKeyboardSelected() -> "●  Sedang dipakai"
@@ -898,28 +987,86 @@ class SettingsActivity : Activity() {
             }
         }
 
+        // pratinjau keyboard langsung di Beranda, mengikuti tema & bentuk tombol aktif
+        val preview = ThemePreview(this).apply {
+            theme = prefs.theme
+            keyShape = prefs.keyShape
+            keyBorder = prefs.keyBorder
+            keyGapDp = prefs.keyGap
+            keyAlpha = prefs.keyAlpha
+            contentDescription = "Pratinjau keyboard tema " + prefs.theme.name
+        }
+        homePreview = preview
+        val previewFrame = FrameLayout(this).apply {
+            background = rounded(withAlpha(onAccent, 34), 20f)
+            roundedOutline(20f)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        previewFrame.addView(preview, FrameLayout.LayoutParams(MATCH, dp(126)))
+        texts.addView(previewFrame, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) })
+
         box.addView(texts, FrameLayout.LayoutParams(MATCH, WRAP))
         box.addView(
             IconView(this, Icon.SPARKLE).apply {
-                tint = withAlpha(onAccent, 235)
-                iconSizeDp = 34f
+                tint = withAlpha(onAccent, 230)
+                iconSizeDp = 32f
             },
-            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END),
+            FrameLayout.LayoutParams(dp(42), dp(42), Gravity.TOP or Gravity.END),
         )
         col.addView(box, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    /** Aksi cepat di Beranda: lompat ke tab yang paling sering dibuka. */
+    private fun buildQuickActions() {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val actions = listOf(
+            Triple(Icon.PALETTE, "Tema", 1),
+            Triple(Icon.KEYBOARD, "Keyboard", 2),
+            Triple(Icon.TEXT, "Teks", 3),
+        )
+        actions.forEachIndexed { i, (icon, name, tab) ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                minimumHeight = dp(78)
+                setPadding(dp(8), dp(14), dp(8), dp(12))
+                background = rippleMasked(rounded(card, radiusCard, hair), radiusCard)
+                elevation = dpF(if (dark) 0f else 1f)
+                roundedOutline(radiusCard)
+                contentDescription = "Buka tab $name"
+                setOnClickListener { selectTab(tab) }
+            }
+            val badge = FrameLayout(this).apply { background = rounded(soft, 14f) }
+            badge.addView(
+                IconView(this, icon).apply { tint = accent; iconSizeDp = 20f },
+                FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER),
+            )
+            cell.addView(badge, LinearLayout.LayoutParams(dp(38), dp(38)))
+            cell.addView(label(name, 13.5f, ink, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, 0)
+            })
+            row.addView(
+                cell,
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply {
+                    if (i > 0) leftMargin = dp(10)
+                },
+            )
+        }
+        col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
     }
 
     /** Banner gradien di atas tab selain Beranda: judul, deskripsi singkat, dan chip opsional. */
     private fun tabHeader(title: String, desc: String, chip: String? = null) {
         val box = FrameLayout(this).apply {
-            background = gradient(28f)
-            roundedOutline(28f)
-            elevation = dpF(if (dark) 0f else 3f)
-            setPadding(dp(22), dp(20), dp(22), dp(20))
+            background = gradient(radiusBanner)
+            roundedOutline(radiusBanner)
+            elevation = dpF(if (dark) 0f else 2f)
+            setPadding(dp(22), dp(20), dp(22), dp(19))
         }
         box.addView(HeroDecor(this), FrameLayout.LayoutParams(MATCH, MATCH))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(label(title, 26f, onAccent, true))
+        texts.addView(label(title, 25f, onAccent, true))
         texts.addView(
             label(desc, 14f, withAlpha(onAccent, 225), false)
                 .apply { setPadding(0, dp(4), dp(40), 0) },
@@ -928,8 +1075,8 @@ class SettingsActivity : Activity() {
             val chipBg = if (onAccent == Color.WHITE) withAlpha(Color.WHITE, 60) else withAlpha(Color.BLACK, 36)
             texts.addView(
                 label(chip, 12f, onAccent, true).apply {
-                    setPadding(dp(12), dp(5), dp(12), dp(5))
-                    background = rounded(chipBg, 12f)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    background = rounded(chipBg, radiusChip)
                 },
                 LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) },
             )
@@ -948,23 +1095,23 @@ class SettingsActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), if (col.childCount == 0) dp(8) else dp(28), dp(6), dp(10))
+            setPadding(dp(4), if (col.childCount == 0) dp(8) else dp(26), dp(4), dp(10))
         }
         if (icon != null) {
-            val badge = FrameLayout(this).apply { background = rounded(soft, 12f) }
+            val badge = FrameLayout(this).apply { background = rounded(soft, 13f) }
             badge.addView(
                 IconView(this, icon).apply {
                     tint = accent
-                    iconSizeDp = 17f
+                    iconSizeDp = 18f
                 },
-                FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER),
+                FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER),
             )
-            header.addView(badge, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(12) })
+            header.addView(badge, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(12) })
         }
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(label(title, 17f, ink, true))
         if (desc != null) {
-            texts.addView(label(desc, 13f, sub, false).apply { setPadding(0, dp(1), 0, 0) })
+            texts.addView(label(desc, 13f, sub, false).apply { setPadding(0, dp(2), 0, 0) })
         }
         header.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f))
 
@@ -972,10 +1119,10 @@ class SettingsActivity : Activity() {
         reg(header, title, desc)
         val cardView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(card, 26f, hair)
-            elevation = dpF(if (dark) 0f else 2f)
-            roundedOutline(26f)
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            background = rounded(card, radiusCard, hair)
+            elevation = dpF(if (dark) 0f else 1f)
+            roundedOutline(radiusCard)
+            setPadding(dp(18), dp(6), dp(18), dp(6))
         }
         col.addView(cardView, LinearLayout.LayoutParams(MATCH, WRAP))
         target = cardView
@@ -983,12 +1130,21 @@ class SettingsActivity : Activity() {
             // kartu dilipat dulu; ketuk judulnya untuk membuka
             cardView.visibility = View.GONE
             cardView.tag = header
-            val toggle = label("+", 22f, accent, true)
-            header.addView(toggle)
+            val toggle = label("+", 20f, accent, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(soft, radiusChip)
+            }
+            header.addView(toggle, LinearLayout.LayoutParams(dp(34), dp(34)).apply { leftMargin = dp(10) })
+            header.minimumHeight = dp(52)
+            header.contentDescription = "$title, ketuk untuk membuka atau menutup"
             header.setOnClickListener {
                 val open = cardView.visibility != View.VISIBLE
                 cardView.visibility = if (open) View.VISIBLE else View.GONE
                 toggle.text = if (open) "\u2212" else "+"
+                if (open) {
+                    cardView.alpha = 0f
+                    cardView.animate().alpha(1f).setDuration(200).start()
+                }
             }
         }
     }
@@ -998,13 +1154,13 @@ class SettingsActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, if (target.childCount == 0) dp(10) else dp(20), 0, dp(2))
+            setPadding(0, if (target.childCount == 0) dp(12) else dp(20), 0, dp(4))
         }
         row.addView(
-            View(this).apply { background = gradient(3f) },
-            LinearLayout.LayoutParams(dp(4), dp(18)).apply { rightMargin = dp(10) },
+            View(this).apply { background = gradient(2f) },
+            LinearLayout.LayoutParams(dp(4), dp(16)).apply { rightMargin = dp(10) },
         )
-        row.addView(label(title, 13f, accent, true).apply { letterSpacing = 0.04f })
+        row.addView(label(title.uppercase(), 12f, accent, true).apply { letterSpacing = 0.07f })
         row.tag = "subheader"
         target.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         reg(row, title, null)
@@ -1014,7 +1170,7 @@ class SettingsActivity : Activity() {
         // tanpa garis pemisah tepat di bawah subjudul kelompok
         if (into.childCount > 0 && into.getChildAt(into.childCount - 1).tag != "subheader") {
             into.addView(
-                View(this).apply { setBackgroundColor(hair) },
+                View(this).apply { setBackgroundColor(withAlpha(hair, 190)) },
                 LinearLayout.LayoutParams(MATCH, dp(1)),
             )
         }
@@ -1024,8 +1180,8 @@ class SettingsActivity : Activity() {
     private fun note(text: String) {
         target.addView(
             label(text, 13f, sub, false).apply {
-                setPadding(dp(14), dp(11), dp(14), dp(11))
-                background = rounded(soft, 16f)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = rounded(soft, radiusControl)
             },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(8) },
         )
@@ -1034,9 +1190,11 @@ class SettingsActivity : Activity() {
     private fun tip(title: String, desc: String) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(13), 0, dp(13))
+            minimumHeight = dp(56)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
         }
-        box.addView(label(title, 14f, ink, true))
+        box.addView(label(title, 14.5f, ink, true))
         box.addView(label(desc, 13f, sub, false).apply { setPadding(0, dp(2), 0, 0) })
         addRow(box)
     }
@@ -1056,18 +1214,20 @@ class SettingsActivity : Activity() {
                 },
             )
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = ripple(
+            background = rippleMasked(
                 when {
-                    danger -> rounded(dangerSoft, 18f)
-                    filled -> gradient(18f)
-                    else -> rounded(soft, 18f)
+                    danger -> rounded(dangerSoft, radiusControl)
+                    filled -> gradient(radiusControl)
+                    else -> rounded(soft, radiusControl)
                 },
+                radiusControl,
             )
             setOnClickListener { onClick() }
         }
 
     private fun switchRow(title: String, subtitle: String?, value: Boolean, onChange: (Boolean) -> Unit) {
         val sw = Switch(this).apply {
+            contentDescription = title
             isChecked = value
             thumbTintList = states(Color.WHITE, Color.WHITE)
             trackTintList = states(accent, trackOff)
@@ -1079,8 +1239,9 @@ class SettingsActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(0, dp(12), 0, dp(12))
+            minimumHeight = dp(60)
+            setPadding(dp(2), dp(11), dp(2), dp(11))
+            background = rippleMasked(rounded(card, radiusControl), radiusControl)
             setOnClickListener { sw.toggle() }
         }
         row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(12) })
@@ -1093,8 +1254,10 @@ class SettingsActivity : Activity() {
         title: String, lo: Int, hi: Int, value: Int, suffix: String, onChange: (Int) -> Unit,
     ) {
         val valueView = label("$value$suffix", 13f, accent, true).apply {
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            background = rounded(soft, 12f)
+            gravity = Gravity.CENTER
+            minWidth = dp(58)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = rounded(soft, radiusChip)
         }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1103,6 +1266,8 @@ class SettingsActivity : Activity() {
         head.addView(label(title, 15f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
         head.addView(valueView)
         val seek = SeekBar(this).apply {
+            contentDescription = title
+            minimumHeight = dp(48)
             max = hi - lo
             progress = value - lo
             progressTintList = ColorStateList.valueOf(accent)
@@ -1121,10 +1286,10 @@ class SettingsActivity : Activity() {
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(14), 0, dp(10))
+            setPadding(0, dp(14), 0, dp(8))
         }
         box.addView(head)
-        box.addView(seek, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        box.addView(seek, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
         addRow(box)
         reg(box, title, null)
     }
@@ -1143,8 +1308,13 @@ class SettingsActivity : Activity() {
         fun refresh() {
             for ((tv, id) in views) {
                 val on = id == selected
+                tv.isSelected = on
                 tv.setTextColor(if (on) onAccent else ink)
-                tv.background = if (on) gradient(18f) else rounded(bgColor, 18f, hair)
+                tv.setTypeface(if (on) AppFont.bold(this) else AppFont.get(this), Typeface.NORMAL)
+                tv.background = rippleMasked(
+                    if (on) gradient(radiusChip) else rounded(bgColor, radiusChip, hair),
+                    radiusChip,
+                )
             }
         }
 
@@ -1153,8 +1323,9 @@ class SettingsActivity : Activity() {
                 this.text = text
                 textSize = 14f
                 gravity = Gravity.CENTER
-                minHeight = dp(44)
-                setPadding(dp(14), dp(9), dp(14), dp(9))
+                minHeight = dp(48)
+                contentDescription = "$title: $text"
+                setPadding(dp(16), dp(10), dp(16), dp(10))
                 setOnClickListener {
                     selected = id
                     refresh()
@@ -1177,26 +1348,38 @@ class SettingsActivity : Activity() {
 
     /** Baris yang bisa diketuk dengan panah di kanan. Mengembalikan TextView ringkasan di kanan. */
     private fun linkRow(title: String, summary: String, danger: Boolean = false, onClick: () -> Unit): TextView {
-        val summaryView = label(summary, 13f, if (danger) this.danger else accent, true)
+        val summaryView = label(summary, 13f, if (danger) this.danger else accent, true).apply {
+            if (summary.length <= 14) {
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = rounded(if (danger) dangerSoft else soft, radiusChip)
+            } else {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
+            minimumHeight = dp(60)
+            contentDescription = title
             if (danger) {
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = ripple(rounded(dangerSoft, 18f))
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                background = rippleMasked(rounded(dangerSoft, radiusControl), radiusControl)
             } else {
-                setPadding(0, dp(14), 0, dp(14))
-                background = ripple(transparent())
+                setPadding(dp(2), dp(12), dp(2), dp(12))
+                background = rippleMasked(rounded(card, radiusControl), radiusControl)
             }
             setOnClickListener { onClick() }
         }
         row.addView(
             label(title, 15f, if (danger) this.danger else ink, true),
-            LinearLayout.LayoutParams(0, WRAP, 1f),
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(10) },
         )
         row.addView(summaryView)
-        row.addView(label("  ›", 18f, if (danger) this.danger else sub, true))
+        row.addView(
+            label("›", 18f, if (danger) this.danger else sub, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(dp(26), dp(26)).apply { leftMargin = dp(6) },
+        )
         if (danger) {
             target.addView(
                 row,
@@ -1208,8 +1391,6 @@ class SettingsActivity : Activity() {
         reg(row, title, summary)
         return summaryView
     }
-
-    private fun transparent(): Drawable = ColorDrawable(Color.TRANSPARENT)
 
     // -------------------------------------------------------- pasang keyboard
 
@@ -1234,10 +1415,11 @@ class SettingsActivity : Activity() {
                 setTypeface(typeface, Typeface.BOLD)
             }
             val titleView = label(title, 15f, ink, true)
-            val descView = label("", 12f, sub, false).apply { setPadding(0, dp(2), 0, 0) }
+            val descView = label("", 12.5f, sub, false).apply { setPadding(0, dp(2), 0, 0) }
             val action1 = pill(button, true) { action() }.apply {
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                textSize = 13f
+                minHeight = dp(48)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                textSize = 13.5f
             }
             val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             texts.addView(titleView)
@@ -1245,9 +1427,10 @@ class SettingsActivity : Activity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(12), 0, dp(12))
+                minimumHeight = dp(64)
+                setPadding(0, dp(11), 0, dp(11))
             }
-            row.addView(badge, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(12) })
+            row.addView(badge, LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(12) })
             row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
             row.addView(action1)
             addRow(row)
@@ -1256,7 +1439,8 @@ class SettingsActivity : Activity() {
                 val ok = done()
                 badge.text = if (ok) "✓" else number.toString()
                 badge.setTextColor(if (ok) onAccent else accent)
-                badge.background = if (ok) gradient(16f) else rounded(soft, 16f)
+                badge.background = if (ok) gradient(18f) else rounded(soft, 18f)
+                titleView.setTextColor(if (ok) sub else ink)
                 descView.text = if (ok) doneDesc else todoDesc
                 action1.visibility = if (ok) View.GONE else View.VISIBLE
             }
@@ -1272,14 +1456,8 @@ class SettingsActivity : Activity() {
             { isKeyboardSelected() },
         ) { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
 
-        val tryField = EditText(this).apply {
-            hint = "Coba ketik di sini"
-            setHintTextColor(sub)
-            setTextColor(ink)
-            textSize = 15f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(bgColor, 18f, hair)
+        val tryField = inputField("Coba ketik di sini", lines = 2).apply {
+            contentDescription = "Kolom coba ketik"
         }
         target.addView(tryField, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(10) })
         for (r in setupRefresh) r()
@@ -1338,7 +1516,7 @@ class SettingsActivity : Activity() {
                 }
             }
             .setNegativeButton("Tutup", null)
-            .show()
+            .show().also { styleDialog(it) }
     }
 
     // ------------------------------------------------------------ teks pintas
@@ -1349,7 +1527,11 @@ class SettingsActivity : Activity() {
         val list = prefs.shortcuts
         if (list.isEmpty()) {
             box.addView(
-                label("Belum ada teks pintas.", 13f, sub, false).apply { setPadding(0, dp(12), 0, dp(4)) },
+                emptyState(
+                    Icon.GO, "Belum ada teks pintas",
+                    "Tambahkan pemicu seperti ;nim di bawah, lalu ketik pemicunya + spasi di keyboard.",
+                ),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) },
             )
             AppFont.apply(box)
             return
@@ -1361,19 +1543,24 @@ class SettingsActivity : Activity() {
                 label(item.second.replace('\n', ' '), 13f, ink, false).apply {
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(0, dp(2), 0, 0)
+                    setPadding(0, dp(3), 0, 0)
                 },
             )
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(10), 0, dp(10))
+                minimumHeight = dp(60)
+                setPadding(dp(14), dp(10), dp(10), dp(10))
+                background = rounded(bgColor, radiusControl, hair)
             }
             row.addView(texts, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
             row.addView(
                 label("Hapus", 13f, danger, true).apply {
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
-                    background = ripple(transparent())
+                    gravity = Gravity.CENTER
+                    minHeight = dp(48)
+                    contentDescription = "Hapus teks pintas ${item.first}"
+                    setPadding(dp(14), dp(8), dp(14), dp(8))
+                    background = rippleMasked(rounded(dangerSoft, 14f), 14f)
                     setOnClickListener {
                         val now = prefs.shortcuts.toMutableList()
                         if (i < now.size) now.removeAt(i)
@@ -1382,32 +1569,21 @@ class SettingsActivity : Activity() {
                     }
                 },
             )
-            addRow(row, box)
+            box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
         AppFont.apply(box)
     }
 
     private fun buildShortcutForm() {
-        val trigger = EditText(this).apply {
-            hint = ";nim"
-            setHintTextColor(sub)
-            setTextColor(ink)
+        val trigger = inputField(";nim").apply {
             textSize = 14f
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(bgColor, 18f, hair)
+            contentDescription = "Pemicu teks pintas"
         }
-        val text = EditText(this).apply {
-            hint = "Teks yang ditempel"
-            setHintTextColor(sub)
-            setTextColor(ink)
+        val text = inputField("Teks yang ditempel", lines = 2).apply {
             textSize = 14f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 2
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(bgColor, 18f, hair)
+            contentDescription = "Isi teks pintas"
         }
         target.addView(trigger, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
         target.addView(text, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
@@ -1494,8 +1670,22 @@ class SettingsActivity : Activity() {
             preview.keyBorder = prefs.keyBorder
             preview.keyGapDp = prefs.keyGap
             preview.keyAlpha = prefs.keyAlpha
+            homePreview?.let {
+                it.theme = prefs.theme
+                it.keyShape = prefs.keyShape
+                it.keyBorder = prefs.keyBorder
+                it.keyGapDp = prefs.keyGap
+                it.keyAlpha = prefs.keyAlpha
+            }
         }
-        target.addView(preview, LinearLayout.LayoutParams(MATCH, dp(150)).apply { topMargin = dp(10) })
+        preview.contentDescription = "Pratinjau keyboard tema " + prefs.theme.name
+        val previewFrame = FrameLayout(this).apply {
+            background = rounded(bgColor, 20f, hair)
+            roundedOutline(20f)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        previewFrame.addView(preview, FrameLayout.LayoutParams(MATCH, dp(146)))
+        target.addView(previewFrame, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
 
         // pilihan tema
         val flow = FlowLayout(this).apply {
@@ -1510,8 +1700,8 @@ class SettingsActivity : Activity() {
             val tv = TextView(this).apply {
                 textSize = 14f
                 gravity = Gravity.CENTER
-                minHeight = dp(46)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
+                minHeight = dp(50)
+                setPadding(dp(16), dp(11), dp(16), dp(11))
                 setOnClickListener {
                     if (t.id != prefs.themeId) {
                         prefs.themeId = t.id
@@ -1542,12 +1732,18 @@ class SettingsActivity : Activity() {
                 val tv = swatches[i]
                 val selected = t.id == prefs.themeId
                 tv.text = (if (selected) "✓ " else "") + (if (t.id == "custom") "Kustom ✎" else t.name)
+                tv.isSelected = selected
+                tv.contentDescription = "Tema " + t.name + if (selected) ", sedang dipakai" else ""
                 tv.setTextColor(t.text)
-                tv.background = GradientDrawable().apply {
-                    cornerRadius = dpF(16f)
-                    setColor(t.background)
-                    setStroke(dp(if (selected) 3 else 1), if (selected) t.accent else t.hint)
-                }
+                tv.setTypeface(if (selected) AppFont.bold(this) else AppFont.get(this), Typeface.NORMAL)
+                tv.background = rippleMasked(
+                    GradientDrawable().apply {
+                        cornerRadius = dpF(radiusControl)
+                        setColor(t.background)
+                        setStroke(dp(if (selected) 3 else 1), if (selected) t.accent else t.hint)
+                    },
+                    radiusControl,
+                )
             }
         }
         refreshSwatches()
@@ -1629,7 +1825,7 @@ class SettingsActivity : Activity() {
                 dot.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(getter())
-                    setStroke(dp(1), 0x33000000)
+                    setStroke(dp(1), hair)
                 }
             }
         }
@@ -1638,13 +1834,15 @@ class SettingsActivity : Activity() {
             val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(10), 0, dp(10))
-                background = ripple(transparent())
+                minimumHeight = dp(56)
+                setPadding(dp(2), dp(10), dp(2), dp(10))
+                background = rippleMasked(rounded(card, radiusControl), radiusControl)
+                contentDescription = "Ubah warna $name"
             }
             val dot = View(this)
             dots.add(dot to getter)
-            line.addView(dot, LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(14) })
-            line.addView(label(name, 14f, ink, false), LinearLayout.LayoutParams(0, WRAP, 1f))
+            line.addView(dot, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(14) })
+            line.addView(label(name, 14.5f, ink, false), LinearLayout.LayoutParams(0, WRAP, 1f))
             line.addView(label("›", 18f, sub, true))
             line.setOnClickListener {
                 pickColor(name, getter()) { c ->
@@ -1689,11 +1887,10 @@ class SettingsActivity : Activity() {
 
     /** Dialog kecil untuk mengetik nama tema. */
     private fun askThemeName(title: String, initial: String, onOk: (String) -> Unit) {
-        val input = EditText(this).apply {
+        val input = inputField("Nama tema").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             filters = arrayOf(InputFilter.LengthFilter(24))
             setSingleLine()
-            hint = "Nama tema"
             setText(initial)
             setSelection(text.length)
         }
@@ -1704,7 +1901,7 @@ class SettingsActivity : Activity() {
             .setView(box)
             .setPositiveButton("Simpan") { _, _ -> onOk(input.text.toString()) }
             .setNegativeButton("Batal", null)
-            .show()
+            .show().also { styleDialog(it) }
     }
 
     /** Menu untuk tema buatan sendiri: salin kode, ganti nama, atau hapus. */
@@ -1726,10 +1923,10 @@ class SettingsActivity : Activity() {
                             recreate()
                         }
                         .setNegativeButton("Batal", null)
-                        .show()
+                        .show().also { styleDialog(it) }
                 }
             }
-            .show()
+            .show().also { styleDialog(it) }
     }
 
     private fun copyThemeCode(t: KeyTheme) {
@@ -1740,13 +1937,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun importThemeCode() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 2
-            hint = "AKB1:FFF0F5,FFFFFF,FFDCE7,..."
-            setTextColor(ink)
-            setHintTextColor(sub)
-        }
+        val input = inputField("AKB1:FFF0F5,FFFFFF,FFDCE7,...", lines = 2)
         val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
         box.addView(input, FrameLayout.LayoutParams(MATCH, WRAP))
         AlertDialog.Builder(this)
@@ -1764,7 +1955,7 @@ class SettingsActivity : Activity() {
                 }
             }
             .setNegativeButton("Batal", null)
-            .show()
+            .show().also { styleDialog(it) }
     }
 
     /** Dialog pemilih warna sederhana: tiga slider HSV + kolom hex. */
@@ -1778,25 +1969,30 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
         }
-        val swatch = View(this).apply { setBackgroundColor(initial) }
-        box.addView(swatch, LinearLayout.LayoutParams(MATCH, dp(48)))
+        val swatch = View(this).apply {
+            setBackgroundColor(initial)
+            roundedOutline(radiusControl)
+        }
+        box.addView(swatch, LinearLayout.LayoutParams(MATCH, dp(56)))
 
-        val hex = EditText(this).apply {
+        val hex = inputField("#RRGGBB").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             filters = arrayOf(InputFilter.LengthFilter(7))
             setSingleLine()
+            contentDescription = "Kode warna hex"
             setText(String.format("#%06X", 0xFFFFFF and initial))
         }
 
         fun slider(label: String, max: Int, value: Int): SeekBar {
-            box.addView(TextView(this).apply {
-                text = label
-                textSize = 13f
-                setPadding(0, dp(10), 0, 0)
-            })
+            box.addView(label(label, 13f, ink, true).apply { setPadding(0, dp(12), 0, 0) })
             val s = SeekBar(this).apply {
+                contentDescription = label
+                minimumHeight = dp(48)
                 this.max = max
                 progress = value
+                progressTintList = ColorStateList.valueOf(accent)
+                thumbTintList = ColorStateList.valueOf(accent)
+                progressBackgroundTintList = ColorStateList.valueOf(trackOff)
             }
             box.addView(s, LinearLayout.LayoutParams(MATCH, WRAP))
             return s
@@ -1853,7 +2049,7 @@ class SettingsActivity : Activity() {
                 onPicked(if (changed) Color.HSVToColor(hsv) else initial)
             }
             .setNegativeButton("Batal", null)
-            .show()
+            .show().also { styleDialog(it) }
     }
 
     // ------------------------------------------------------- background image
@@ -2014,7 +2210,7 @@ private class ThemePreview(context: Context) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
         p.color = theme.background
-        c.drawRoundRect(0f, 0f, w, h, dpF(18f), dpF(18f), p)
+        c.drawRoundRect(0f, 0f, w, h, dpF(15f), dpF(15f), p)
 
         val pad = dpF(8f)
         val gap = dpF((keyGapDp * 1.4f).coerceAtLeast(1f))
@@ -2100,39 +2296,39 @@ private class HeroDecor(context: Context) : View(context) {
 
         // lingkaran lembut
         p.style = Paint.Style.FILL
-        p.color = withAlpha(Color.WHITE, 26)
+        p.color = withAlpha(Color.WHITE, 17)
         c.drawCircle(w * 0.93f, h * 0.10f, h * 0.55f, p)
-        p.color = withAlpha(Color.WHITE, 18)
+        p.color = withAlpha(Color.WHITE, 12)
         c.drawCircle(w * 0.68f, h * 1.05f, h * 0.48f, p)
-        p.color = withAlpha(Color.WHITE, 22)
+        p.color = withAlpha(Color.WHITE, 14)
         c.drawCircle(w * 0.06f, h * 1.12f, h * 0.34f, p)
 
         // cincin tipis
         p.style = Paint.Style.STROKE
         p.strokeWidth = dpF(1.5f)
-        p.color = withAlpha(Color.WHITE, 70)
+        p.color = withAlpha(Color.WHITE, 32)
         c.drawCircle(w * 0.84f, h * 0.72f, dpF(17f), p)
-        p.color = withAlpha(Color.WHITE, 45)
+        p.color = withAlpha(Color.WHITE, 30)
         c.drawCircle(w * 0.60f, h * 0.16f, dpF(10f), p)
         p.style = Paint.Style.FILL
 
         // bintang empat sudut (sparkle)
-        sparkle(c, w * 0.78f, h * 0.30f, dpF(11f), 150)
-        sparkle(c, w * 0.90f, h * 0.58f, dpF(7f), 110)
-        sparkle(c, w * 0.52f, h * 0.78f, dpF(6f), 90)
+        sparkle(c, w * 0.78f, h * 0.30f, dpF(10f), 105)
+        sparkle(c, w * 0.90f, h * 0.58f, dpF(7f), 78)
+        sparkle(c, w * 0.52f, h * 0.78f, dpF(6f), 62)
 
         // kelopak sakura sederhana (oval miring)
-        petal(c, w * 0.70f, h * 0.52f, dpF(9f), -32f, 95)
-        petal(c, w * 0.96f, h * 0.34f, dpF(7f), 24f, 80)
-        petal(c, w * 0.42f, h * 0.14f, dpF(6f), -18f, 65)
+        petal(c, w * 0.70f, h * 0.52f, dpF(9f), -32f, 66)
+        petal(c, w * 0.96f, h * 0.34f, dpF(7f), 24f, 56)
+        petal(c, w * 0.42f, h * 0.14f, dpF(6f), -18f, 44)
 
         // glif kana dan simbol musik, samar di kanan
         p.typeface = Typeface.DEFAULT_BOLD
         p.textAlign = Paint.Align.CENTER
-        p.color = withAlpha(Color.WHITE, 64)
+        p.color = withAlpha(Color.WHITE, 44)
         p.textSize = context.spF(30f)
         c.drawText("あ", w * 0.90f, h * 0.42f, p)
-        p.color = withAlpha(Color.WHITE, 52)
+        p.color = withAlpha(Color.WHITE, 36)
         p.textSize = context.spF(20f)
         c.drawText("♪", w * 0.63f, h * 0.40f, p)
         p.color = withAlpha(Color.WHITE, 46)

@@ -17,6 +17,14 @@
 
 Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua jalan offline, tanpa akun, tanpa iklan, dan tanpa library UI tambahan. Seluruh tampilannya digambar langsung dengan Canvas, jadi ringan.
 
+## Baru di 2.1.1
+
+- **Beranda jadi dashboard**: banner kini menampilkan status keyboard, tema aktif, versi, dan keterangan offline sebagai chip, plus pratinjau keyboard langsung dan tombol aksi cepat ke tab Tema, Keyboard, dan Teks
+- **Sistem desain konsisten**: satu skala radius, spasi, dan elevasi untuk kartu, tombol, chip, kolom isian, dan dialog; dekorasi banner dibuat lebih tenang supaya isi mudah dipindai, identitas sakura/bintang/kana tetap ada
+- **Interaksi lebih halus**: transisi antar-tab memudar-naik, ripple terpotong mengikuti sudut membulat, kolom isian berbingkai aksen saat fokus, pencarian punya ikon dan tombol hapus, bagian yang dilipat membuka dengan animasi
+- **Lebih nyaman disentuh dan dibaca**: target sentuh chip, tema, slider, dan tombol hapus minimal 48dp, label aksesibilitas (contentDescription) di switch, slider, chip, dan tab, serta keadaan kosong yang rapi untuk pencarian dan teks pintas
+- Tanpa izin baru dan tanpa library tambahan; semua pengaturan dan fitur lama tetap sama
+
 ## Baru di 2.1
 
 - **Ikon dipoles**: ikon toolbar (emoji, kaomoji, frasa, klip, gaya teks, satu tangan, privat, bola dunia, gerigi) dan ikon navigasi pengaturan digambar ulang supaya konsisten, membulat, dan terbaca jelas di ukuran kecil — gerigi kini benar-benar berbentuk roda gigi, palet punya lubang jempol
