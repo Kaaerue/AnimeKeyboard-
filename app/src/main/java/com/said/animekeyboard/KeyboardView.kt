@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
@@ -15,7 +16,11 @@ import android.os.Vibrator
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
 /** Keyboard yang digambar manual di Canvas: QWERTY, simbol, dan simbol Jepang. */
 class KeyboardView(context: Context) : View(context) {
@@ -177,6 +182,44 @@ class KeyboardView(context: Context) : View(context) {
     var hapticOn: Boolean = true
     var sounds: KeySounds? = null
 
+    /** rounded | square | pill | flat */
+    var keyShape: String = "rounded"
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var keyBorder: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var keyGapDp: Int = 3
+        set(value) {
+            val clamped = value.coerceIn(0, 6)
+            if (field != clamped) {
+                field = clamped
+                invalidate()
+            }
+        }
+
+    var keyAlpha: Int = 100
+        set(value) {
+            val clamped = value.coerceIn(0, 100)
+            if (field != clamped) {
+                field = clamped
+                invalidate()
+            }
+        }
+
+    /** auto | off | sakura | spark | ripple | snow | leaf | star */
+    var particleStyle: String = "auto"
+
     var spaceLabel: String = "English"
         set(value) {
             field = value
@@ -188,6 +231,26 @@ class KeyboardView(context: Context) : View(context) {
             field = value
             invalidate()
         }
+
+    private class Particle(
+        var x: Float,
+        var y: Float,
+        var vx: Float,
+        var vy: Float,
+        var size: Float,
+        var rot: Float,
+        var vrot: Float,
+        var born: Long,
+        var life: Long,
+        var kind: String,
+        var color: Int,
+    )
+
+    private val particles = ArrayList<Particle>(36)
+    private val particlePath = Path()
+    private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val particleRect = RectF()
+    private val rng = Random(SystemClock.uptimeMillis())
 
     private var mode = Mode.LETTERS
     private var shift = Shift.OFF
@@ -208,6 +271,9 @@ class KeyboardView(context: Context) : View(context) {
     private val swipeAnchor = HashMap<Int, Float>()
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = AppFont.get(context)
@@ -406,6 +472,7 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         for (k in pressedKeys) drawKey(canvas, k, true)
+        if (particles.isNotEmpty()) drawParticles(canvas)
         val pk = popupKey
         if (pk != null && popupItems.isNotEmpty()) drawPopup(canvas, pk)
     }
@@ -480,8 +547,9 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawKey(c: Canvas, k: Key, isPressed: Boolean) {
-        val insetX = dpF(2.5f)
-        val insetY = dpF(3.5f)
+        val gap = dpF(keyGapDp.toFloat())
+        val insetX = gap * 0.85f
+        val insetY = gap * 1.1f
         rect.set(k.x + insetX, k.y + insetY, k.x + k.w - insetX, k.y + k.h - insetY)
         val pop = isPressed && popEffect && k.code == CODE_CHAR
         if (pop) {
@@ -489,26 +557,59 @@ class KeyboardView(context: Context) : View(context) {
             rect.offset(0f, -dpF(4f))
         }
 
-        val radius = dpF(9f)
-        val baseAlpha = if (translucent) 205 else 255
-
-        // bayangan tipis di bawah tombol
-        fillPaint.color = Color.argb(if (translucent) 30 else 45, 0, 0, 0)
-        c.drawRoundRect(
-            rect.left, rect.top + dpF(1.5f), rect.right, rect.bottom + dpF(1.5f),
-            radius, radius, fillPaint,
-        )
+        val radius = when (keyShape) {
+            "square" -> dpF(3f)
+            "pill" -> rect.height() / 2f
+            "flat" -> dpF(9f)
+            else -> dpF(9f)
+        }
+        val flat = keyShape == "flat"
+        val baseAlpha = when {
+            flat && !isPressed -> 0
+            keyAlpha < 100 -> (255 * keyAlpha / 100).coerceIn(0, 255)
+            translucent -> 205
+            else -> 255
+        }
 
         val accentFill = k.code == CODE_ENTER || (k.code == CODE_SHIFT && shift != Shift.OFF) ||
             (k.code == CODE_CTRL && ctrl != Mod.OFF) || (k.code == CODE_ALT && alt != Mod.OFF)
+
+        // bayangan tipis di bawah tombol (disembunyikan pada mode datar atau sangat transparan)
+        if (!flat && baseAlpha > 40) {
+            val shadowAlpha = ((if (translucent) 30 else 45) * baseAlpha / 255).coerceIn(0, 45)
+            fillPaint.color = Color.argb(shadowAlpha, 0, 0, 0)
+            c.drawRoundRect(
+                rect.left, rect.top + dpF(1.5f), rect.right, rect.bottom + dpF(1.5f),
+                radius, radius, fillPaint,
+            )
+        }
+
         val base = when {
             accentFill -> theme.accent
             k.code != CODE_CHAR && k.code != CODE_SPACE -> theme.keySpecial
             else -> theme.key
         }
         val fill = if (isPressed && !accentFill) theme.keyPressed else base
-        fillPaint.color = withAlpha(fill, if (isPressed && accentFill) 170 else baseAlpha)
-        c.drawRoundRect(rect, radius, radius, fillPaint)
+        val fillAlpha = when {
+            flat && accentFill -> if (isPressed) 200 else 190
+            flat && isPressed -> 115
+            flat -> 0
+            isPressed && accentFill -> 170
+            else -> baseAlpha
+        }
+        if (fillAlpha > 0) {
+            fillPaint.color = withAlpha(fill, fillAlpha)
+            c.drawRoundRect(rect, radius, radius, fillPaint)
+        }
+
+        if (keyBorder) {
+            strokePaint.strokeWidth = dpF(1f)
+            strokePaint.color = withAlpha(
+                if (accentFill) theme.accent else theme.hint,
+                if (isPressed || accentFill) 185 else 105,
+            )
+            c.drawRoundRect(rect, radius, radius, strokePaint)
+        }
 
         val fg = when {
             accentFill -> theme.onAccent
@@ -600,6 +701,7 @@ class KeyboardView(context: Context) : View(context) {
         pressed[id] = k
         buzz()
         playSound(k)
+        spawnParticles(k)
         when {
             k.code == CODE_DELETE -> {
                 swipeStart[id] = x
@@ -836,6 +938,149 @@ class KeyboardView(context: Context) : View(context) {
         )
     }
 
+    // -------------------------------------------------------- typing effects
+
+    private fun resolveParticleKind(): String {
+        if (particleStyle != "auto") return particleStyle
+        return when (theme.id) {
+            "sakura" -> "sakura"
+            "tokyo", "neon", "kaminari" -> "star"
+            "honoo" -> "spark"
+            "mizu", "fontaine" -> "ripple"
+            "yuki" -> "snow"
+            "matcha", "mori", "momiji" -> "leaf"
+            else -> "spark"
+        }
+    }
+
+    private fun spawnParticles(k: Key) {
+        val kind = resolveParticleKind()
+        if (kind == "off" || k.isSpacer) return
+        val now = SystemClock.uptimeMillis()
+        val cx = k.x + k.w / 2f
+        val cy = k.y + k.h / 2f
+        val baseColor = when (kind) {
+            "sakura" -> if (theme.id == "sakura") Color.parseColor("#FF8FB5") else theme.accent
+            "leaf" -> theme.accent
+            "snow" -> if (theme.id == "yuki") Color.parseColor("#A5C7F2") else theme.accent
+            else -> theme.accent
+        }
+        val count = if (kind == "ripple") 1 else 4
+        while (particles.size + count > 36) {
+            if (particles.isNotEmpty()) particles.removeAt(0) else break
+        }
+        if (kind == "ripple") {
+            particles.add(
+                Particle(cx, cy, 0f, 0f, minOf(k.w, k.h) * 0.25f, 0f, 0f, now, 340L, kind, baseColor),
+            )
+            return
+        }
+        for (i in 0 until count) {
+            val angle = -PI / 2.0 + (rng.nextFloat() - 0.5f) * PI * 1.35
+            val speed = dpF(when (kind) {
+                "sakura", "leaf", "snow" -> 0.055f + rng.nextFloat() * 0.045f
+                else -> 0.085f + rng.nextFloat() * 0.075f
+            })
+            val life = when (kind) {
+                "sakura", "leaf", "snow" -> 420L + rng.nextLong(140L)
+                else -> 280L + rng.nextLong(110L)
+            }
+            val size = dpF(when (kind) {
+                "sakura", "leaf" -> 5.5f + rng.nextFloat() * 2.5f
+                "star" -> 4.5f + rng.nextFloat() * 2.5f
+                "snow" -> 3.0f + rng.nextFloat() * 2.0f
+                else -> 2.6f + rng.nextFloat() * 2.0f
+            })
+            val vyBase = if (kind == "spark") -dpF(0.06f) else 0f
+            particles.add(
+                Particle(
+                    x = cx + (rng.nextFloat() - 0.5f) * k.w * 0.3f,
+                    y = cy + (rng.nextFloat() - 0.5f) * k.h * 0.2f,
+                    vx = (cos(angle) * speed).toFloat(),
+                    vy = (sin(angle) * speed).toFloat() + vyBase,
+                    size = size,
+                    rot = rng.nextFloat() * 360f,
+                    vrot = (rng.nextFloat() - 0.5f) * 0.45f,
+                    born = now,
+                    life = life,
+                    kind = kind,
+                    color = baseColor,
+                ),
+            )
+        }
+    }
+
+    private fun drawParticles(c: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        var i = particles.size - 1
+        while (i >= 0) {
+            val pt = particles[i]
+            val age = now - pt.born
+            if (age >= pt.life) {
+                particles.removeAt(i)
+                i--
+                continue
+            }
+            val t = age.toFloat() / pt.life.toFloat()
+            val alpha = ((1f - t) * (1f - t) * 210f).toInt().coerceIn(0, 210)
+            val px = pt.x + pt.vx * age
+            val py = pt.y + pt.vy * age + if (pt.kind == "sakura" || pt.kind == "leaf" || pt.kind == "snow") {
+                dpF(0.00014f) * age * age
+            } else {
+                0f
+            }
+            when (pt.kind) {
+                "ripple" -> {
+                    particlePaint.style = Paint.Style.STROKE
+                    particlePaint.strokeWidth = dpF(2f * (1f - t * 0.6f))
+                    particlePaint.color = withAlpha(pt.color, alpha)
+                    val r = pt.size + dpF(26f) * t
+                    c.drawCircle(pt.x, pt.y, r, particlePaint)
+                }
+                "sakura", "leaf" -> {
+                    particlePaint.style = Paint.Style.FILL
+                    particlePaint.color = withAlpha(pt.color, alpha)
+                    val s = pt.size * (1f - t * 0.35f)
+                    c.save()
+                    c.translate(px, py)
+                    c.rotate(pt.rot + pt.vrot * age)
+                    particleRect.set(-s, -s * 0.55f, s, s * 0.55f)
+                    c.drawOval(particleRect, particlePaint)
+                    c.restore()
+                }
+                "star" -> {
+                    particlePaint.style = Paint.Style.FILL
+                    particlePaint.color = withAlpha(pt.color, alpha)
+                    val s = pt.size * (1f - t * 0.45f)
+                    val inner = s * 0.34f
+                    particlePath.reset()
+                    particlePath.moveTo(0f, -s)
+                    particlePath.lineTo(inner, -inner)
+                    particlePath.lineTo(s, 0f)
+                    particlePath.lineTo(inner, inner)
+                    particlePath.lineTo(0f, s)
+                    particlePath.lineTo(-inner, inner)
+                    particlePath.lineTo(-s, 0f)
+                    particlePath.lineTo(-inner, -inner)
+                    particlePath.close()
+                    c.save()
+                    c.translate(px, py)
+                    c.rotate(pt.rot + pt.vrot * age)
+                    c.drawPath(particlePath, particlePaint)
+                    c.restore()
+                }
+                else -> {
+                    particlePaint.style = Paint.Style.FILL
+                    particlePaint.color = withAlpha(pt.color, alpha)
+                    val s = pt.size * (1f - t * 0.5f)
+                    c.drawCircle(px, py, s, particlePaint)
+                }
+            }
+            i--
+        }
+        if (particles.isNotEmpty()) postInvalidateOnAnimation()
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         handler.removeCallbacks(repeatRunnable)
@@ -844,6 +1089,7 @@ class KeyboardView(context: Context) : View(context) {
         consumed.clear()
         swipeStart.clear()
         swipeAnchor.clear()
+        particles.clear()
         repeatId = -1
         repeatKey = null
         longPressId = -1

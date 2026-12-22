@@ -23,15 +23,15 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - Layout QWERTY dengan baris angka opsional, shift, caps lock, dan hapus yang bisa ditahan
 - Huruf kapital otomatis di awal kalimat
 - Halaman simbol biasa dan simbol Jepang (`、。「」『』ー〜 ♡ ★ ♪`)
-- Mode **ひらがな / カタカナ**: ketik romaji, langsung jadi kana
-- Saran kata bahasa Inggris dan Indonesia, plus koreksi otomatis yang bisa dimatikan. Kalau salah koreksi, tekan backspace sekali untuk membatalkan
+- Mode **ひらがな / カタカナ**: ketik romaji, langsung jadi kana. Tahan pil `A / あ / ア` (atau pakai tombol toolbar `あ⇄ア`) untuk mengubah teks kana yang dipilih atau baru diketik bolak-balik, dan baris saran ikut menampilkan opsi kana sebaliknya
+- Saran kata bahasa Inggris dan Indonesia (kamus Indonesia diperluas hingga 5.400+ kata), plus koreksi otomatis yang bisa dimatikan. Kalau salah koreksi, tekan backspace sekali untuk membatalkan
 - **Prediksi kata berikutnya**: setelah spasi muncul kata yang biasa kamu ketik sesudah kata itu (misalnya "terima" lalu "kasih"), dan saat mengetik awalan, kata yang cocok dengan konteks didahulukan. Dipelajari dari ketikanmu sendiri, disimpan di perangkat, bisa dimatikan dan dihapus
 - **Kamus pribadi**: kata yang sering kamu ketik (nama, slang, istilah kuliah) ikut muncul di saran, paling depan. Bisa dilihat, dihapus satu per satu, atau dikosongkan dari pengaturan
 - **Tekan tahan untuk karakter lain**: tahan huruf untuk aksen (à é ñ ō ...) atau tanda baca dan simbol (`Rp € £ ¥ …`), geser lalu lepas untuk memilih
 - **Baris terminal**: Esc, Tab, Ctrl, Alt, `| ~ / -`, dan panah muncul otomatis di aplikasi terminal (Termux, ConnectBot, JuiceSSH, dan lainnya), atau paksa lewat pengaturan. Ctrl dan Alt bisa dikunci dengan ketuk dua kali, panah berulang kalau ditahan
 - **Spasi dua kali jadi titik** dan **singkatan chat** (yg, dgn, tdk, dll. jadi kata utuh saat spasi), keduanya bisa dimatikan
 - **Ganti keyboard**: tahan spasi tanpa menggeser, atau pasang tombol bola dunia di toolbar dari pengaturan
-- **Tombol toolbar kustom**: pilih Pilih semua, Salin, Potong, Tempel, Hapus kata, atau teks cepat (kaomoji, salam) sebagai tombol di toolbar
+- **Tombol toolbar kustom**: pilih Pilih semua, Salin, Potong, Tempel, Hapus kata, Ubah あ⇄ア, atau teks cepat (kaomoji, salam) sebagai tombol di toolbar
 - **Suara dari file sendiri**: pilih MP3, OGG, atau WAV pendek sebagai bunyi tombol
 - **Aplikasi pengaturan** dengan navigasi bawah (Beranda, Tema, Keyboard, Teks, Lainnya), kolom coba ketik, dan tombol atur ulang
 - **Pratinjau & cari**: pratinjau keyboard langsung berubah saat tema dipilih; kolom cari di Beranda untuk lompat ke pengaturan (mis. "getar")
@@ -42,7 +42,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Toolbar bisa diatur**: pilih tombol mana yang tampil, dan atur tinggi panel emoji supaya tidak menutupi layar
 - **Mode satu tangan**: keyboard menyempit ke kiri atau kanan, diatur lewat ikon di toolbar
 - **Cadangan**: simpan dan pulihkan tema, frasa, kata pribadi, teks pintas, dan pin ke satu file
-- Di mode kana, muncul saran kanji dari kamus kecil bawaan, misalnya `arigatou` jadi 有難う
+- Di mode kana, muncul saran kanji dari kamus kecil bawaan (900+ entri), misalnya `arigatou` jadi 有難う
 
 ### Panel ekstra
 - **Emoji** per kategori, lengkap dengan riwayat terbaru. Emoji yang tidak didukung perangkat disaring otomatis
@@ -55,8 +55,9 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 ### Tampilan dan suara
 - Layar pengaturan rapi dan ikut mode gelap/terang HP, dengan pintasan untuk lompat ke bagian yang dicari
 - 12 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, Mizu (air), Honoo (api), Mori (hutan), Kaminari (petir), Momiji (musim gugur), Yuki (salju), dan Material You (warna dari wallpaper, ikut mode gelap/terang)
-- Tema kustom dengan color picker dan pratinjau langsung
+- Tema kustom dengan color picker, pratinjau langsung, dan **berbagi tema lewat kode singkat** (`AKB1:...`)
 - Tema otomatis: satu tema untuk mode terang dan satu untuk mode gelap
+- **Bentuk & efek tombol**: pilihan bentuk (Membulat, Kotak, Kapsul, Datar), garis tepi, jarak antar tombol, opasitas tombol, serta **efek partikel ketik ringan** (Sakura, Bintang, Percikan, Riak, Salju, Daun, atau otomatis sesuai tema)
 - Gambar latar dari galeri sendiri, kecerahannya bisa diatur
 - Ikon aplikasi bisa diganti: Sakura, Malam, Mono, atau Indigo
 - Suara tombol: Pon, Lonceng, Koto, Klik, atau suara sistem

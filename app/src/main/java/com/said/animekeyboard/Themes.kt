@@ -139,4 +139,32 @@ object Themes {
             hint = ColorUtils.blendARGB(text, key, 0.45f),
             onAccent = if (ColorUtils.calculateLuminance(accent) > 0.55) Color.BLACK else Color.WHITE,
         )
+
+    private const val CODE_PREFIX = "AKB1:"
+
+    private fun hex6(color: Int): String = String.format("%06X", color and 0xFFFFFF)
+
+    /** Kode satu baris untuk berbagi warna tema (tanpa mengekspor seluruh pengaturan). */
+    fun encode(t: KeyTheme): String {
+        val cleanName = t.name.replace("|", " ").replace('\n', ' ').trim().take(24).ifEmpty { "Tema" }
+        val colors = listOf(t.background, t.key, t.keySpecial, t.keyPressed, t.accent, t.text)
+            .joinToString(",") { hex6(it) }
+        return "$CODE_PREFIX$colors|$cleanName"
+    }
+
+    /** Urai kode tema singkat [raw]. Mengembalikan null bila formatnya tidak valid. */
+    fun decode(raw: String): KeyTheme? {
+        val s = raw.trim()
+        val idx = s.indexOf(CODE_PREFIX)
+        if (idx < 0) return null
+        val body = s.substring(idx + CODE_PREFIX.length).lineSequence().first().trim()
+        val bar = body.indexOf('|')
+        val colorPart = if (bar >= 0) body.substring(0, bar) else body
+        val namePart = if (bar >= 0) body.substring(bar + 1) else "Tema impor"
+        val parts = colorPart.split(',').map { it.trim().removePrefix("#") }
+        if (parts.size != 6 || parts.any { !it.matches(Regex("[0-9A-Fa-f]{6}")) }) return null
+        val c = parts.map { Color.parseColor("#$it") }
+        val name = namePart.replace(Regex("\\p{Cntrl}"), "").trim().take(24).ifEmpty { "Tema impor" }
+        return custom(c[0], c[1], c[2], c[3], c[4], c[5]).copy(name = name)
+    }
 }

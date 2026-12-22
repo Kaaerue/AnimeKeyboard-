@@ -268,6 +268,11 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         sidePad = side
         root.setPadding(sidePad, 0, sidePad, navBottom)
         keyboard.popEffect = prefs.popEffect
+        keyboard.keyShape = prefs.keyShape
+        keyboard.keyBorder = prefs.keyBorder
+        keyboard.keyGapDp = prefs.keyGap
+        keyboard.keyAlpha = prefs.keyAlpha
+        keyboard.particleStyle = prefs.particleStyle
         keyboard.spaceHold = prefs.switchHold
         keyboard.hapticOn = prefs.haptic
         keyboard.spaceLabel = spaceLabelFor(kana)
@@ -360,6 +365,10 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setOnClickListener { cycleKana() }
+            setOnLongClickListener {
+                convertKanaText()
+                true
+            }
         }
         bar.addView(kanaButton, lp(1.25f))
 
@@ -413,6 +422,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         if ("cut" in on) items.add("Potong" to { editAction(android.R.id.cut) })
         if ("paste" in on) items.add("Tempel" to { editAction(android.R.id.paste) })
         if ("delword" in on) items.add("Hapus" to { onDeleteWord() })
+        if ("kanaswap" in on) items.add("あ⇄ア" to { convertKanaText() })
         val texts = prefs.customToolTexts.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(3)
         for (t in texts) items.add(t to { insertText(t) })
         return items.take(4)
@@ -803,10 +813,68 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private fun kanaSuggestions(): List<Pair<String, () -> Unit>> {
         val raw = kanaRaw.toString()
         if (raw.isEmpty()) return emptyList()
-        return Suggester.suggestJa(raw, kana == Kana.KATAKANA, 3).map { cand ->
-            cand to { applyJaCandidate(cand) }
+        val isKata = kana == Kana.KATAKANA
+        val out = Suggester.suggestJa(raw, isKata, 3).toMutableList()
+        // sediakan opsi ubah cepat ke bentuk kana sebaliknya (hiragana <-> katakana)
+        val opposite = oppositeKanaFor(raw, isKata)
+        if (opposite != null && opposite !in out) {
+            if (out.size >= 3) out[out.lastIndex] = opposite else out.add(opposite)
         }
+        return out.map { cand -> cand to { applyJaCandidate(cand) } }
     }
+
+    private fun oppositeKanaFor(raw: String, isKata: Boolean): String? {
+        val tmp = RomajiConverter()
+        val sb = StringBuilder()
+        for (ch in raw) sb.append(tmp.feed(ch))
+        sb.append(tmp.flush())
+        val hira = sb.toString()
+        if (hira.isEmpty() || hira.none { it in 'ぁ'..'ゖ' }) return null
+        return if (isKata) hira else RomajiConverter.toKatakana(hira)
+    }
+
+    private fun convertKanaText() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString()
+        if (!selected.isNullOrEmpty()) {
+            val swapped = RomajiConverter.toggleKana(selected)
+            if (swapped != selected) {
+                ic.commitText(swapped, 1)
+                resetKanaTracking()
+                updateSuggestions()
+                return
+            }
+        }
+        if (romaji.hasPending()) flushRomaji()
+        val lookback = if (kanaTextLen > 0) kanaTextLen else 24
+        val before = ic.getTextBeforeCursor(lookback, 0)?.toString().orEmpty()
+        val target = if (kanaTextLen > 0 && before.length >= kanaTextLen) {
+            before.takeLast(kanaTextLen)
+        } else {
+            // ambil rangkaian kana terakhir di sebelum kursor
+            var i = before.length
+            while (i > 0 && isKanaChar(before[i - 1])) i--
+            before.substring(i)
+        }
+        val swapped = RomajiConverter.toggleKana(target)
+        if (target.isEmpty() || swapped == target) {
+            Toast.makeText(this, "Pilih atau ketik teks kana dulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(target.length, 0)
+        ic.commitText(swapped, 1)
+        ic.endBatchEdit()
+        if (kanaTextLen > 0) {
+            kanaTextLen = swapped.length
+            kana = if (kana == Kana.HIRAGANA) Kana.KATAKANA else Kana.HIRAGANA
+            keyboard.spaceLabel = spaceLabelFor(kana)
+            updateToolbar()
+        }
+        updateSuggestions()
+    }
+
+    private fun isKanaChar(c: Char): Boolean = c in 'ぁ'..'ゖ' || c in 'ァ'..'ヶ' || c == 'ー'
 
     private fun applyJaCandidate(candidate: String) {
         val ic = currentInputConnection ?: return

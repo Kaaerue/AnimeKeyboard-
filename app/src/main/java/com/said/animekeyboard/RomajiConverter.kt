@@ -100,6 +100,20 @@ class RomajiConverter {
             return sb.toString()
         }
 
+        fun toHiragana(s: String): String {
+            val sb = StringBuilder(s.length)
+            for (ch in s) {
+                sb.append(if (ch in 'ァ'..'ヶ') (ch.code - 0x60).toChar() else ch)
+            }
+            return sb.toString()
+        }
+
+        /** Ubah hiragana ke katakana, atau katakana ke hiragana jika tidak ada hiragana. */
+        fun toggleKana(s: String): String {
+            val hasHira = s.any { it in 'ぁ'..'ゖ' }
+            return if (hasHira) toKatakana(s) else toHiragana(s)
+        }
+
         private val TABLE: Map<String, String> = buildMap {
             val v = "aiueo"
             fun row(prefix: String, kana: String) {

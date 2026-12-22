@@ -63,6 +63,31 @@ class Prefs(private val ctx: Context) {
         get() = sp.getInt("bg_dim", 35)
         set(v) = sp.edit().putInt("bg_dim", v).apply()
 
+    /** rounded | square | pill | flat */
+    var keyShape: String
+        get() = sp.getString("key_shape", "rounded") ?: "rounded"
+        set(v) = sp.edit().putString("key_shape", v).apply()
+
+    /** Gambar garis tepi tipis di sekeliling tombol. */
+    var keyBorder: Boolean
+        get() = sp.getBoolean("key_border", false)
+        set(v) = sp.edit().putBoolean("key_border", v).apply()
+
+    /** Jarak antar tombol (0-6 dp). */
+    var keyGap: Int
+        get() = sp.getInt("key_gap", 3)
+        set(v) = sp.edit().putInt("key_gap", v).apply()
+
+    /** Opasitas latar tombol (0-100 persen). 100 = bawaan tema (otomatis sedikit transparan bila ada gambar latar). */
+    var keyAlpha: Int
+        get() = sp.getInt("key_alpha", 100)
+        set(v) = sp.edit().putInt("key_alpha", v).apply()
+
+    /** auto | off | sakura | spark | ripple | snow | leaf | star */
+    var particleStyle: String
+        get() = sp.getString("particle_style", "auto") ?: "auto"
+        set(v) = sp.edit().putString("particle_style", v).apply()
+
     var customPhrases: String
         get() = sp.getString("custom_phrases", "") ?: ""
         set(v) = sp.edit().putString("custom_phrases", v).apply()
@@ -329,6 +354,15 @@ class Prefs(private val ctx: Context) {
         if (themeDark == id) themeDark = "tokyo"
     }
 
+    /** Simpan tema [t] ke daftar tema tersimpan lalu aktifkan. */
+    fun saveTheme(t: KeyTheme): KeyTheme {
+        val clean = t.name.trim().take(24).ifEmpty { "Tema impor" }
+        val saved = t.copy(id = SAVED_PREFIX + System.currentTimeMillis(), name = clean)
+        writeSavedThemes(savedThemes() + saved)
+        themeId = saved.id
+        return saved
+    }
+
     /** Ganti tema otomatis mengikuti mode gelap/terang HP. */
     var autoTheme: Boolean
         get() = sp.getBoolean("auto_theme", false)
@@ -364,7 +398,8 @@ class Prefs(private val ctx: Context) {
         /** Kunci yang ikut dicadangkan; kunci lain diabaikan saat memulihkan. */
         val BACKUP_KEYS = setOf(
             "theme", "haptic", "sound_pack", "sound_volume", "number_row", "pop_effect",
-            "key_height", "key_text_scale", "bg_dim", "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
+            "key_height", "key_text_scale", "bg_dim", "key_shape", "key_border", "key_gap", "key_alpha", "particle_style",
+            "custom_phrases", "suggest_on", "suggest_lang", "autocorrect",
             "learn_words", "builtin_shortcuts", "toolbar_hidden", "panel_height", "auto_theme", "theme_light", "theme_dark", "pinned_clips", "shortcuts", "one_hand", "one_hand_last", "recent_emoji",
             "c_bg", "c_key", "c_special", "c_pressed", "c_accent", "c_text", "saved_themes", "fav_kaomoji", "custom_kaomoji", "predict_next", "terminal_mode", "double_space", "expand_abbrev", "switch_hold", "switch_button", "tb_custom", "tb_texts", "land_key_height", "land_number_row", "land_width",
         )

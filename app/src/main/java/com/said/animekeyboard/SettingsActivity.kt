@@ -2,6 +2,8 @@ package com.said.animekeyboard
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -82,6 +84,7 @@ class SettingsActivity : Activity() {
 
     private var refreshSwatches: () -> Unit = {}
     private var refreshEditor: () -> Unit = {}
+    private var refreshPreview: () -> Unit = {}
     private val setupRefresh = ArrayList<() -> Unit>()
     private var dictSummary: TextView? = null
     private var shortcutHolder: LinearLayout? = null
@@ -142,6 +145,39 @@ class SettingsActivity : Activity() {
         section("Tema", Icon.PALETTE)
         buildThemeCard()
 
+        section("Bentuk dan efek tombol", Icon.SPARKLE)
+        chipGroupRow(
+            "Bentuk tombol",
+            listOf("rounded" to "Membulat", "square" to "Kotak", "pill" to "Kapsul", "flat" to "Datar"),
+            prefs.keyShape,
+        ) {
+            prefs.keyShape = it
+            refreshPreview()
+        }
+        switchRow("Garis tepi tombol", "Bingkai tipis di sekeliling setiap tombol", prefs.keyBorder) {
+            prefs.keyBorder = it
+            refreshPreview()
+        }
+        seekRow("Jarak antar tombol", 0, 6, prefs.keyGap, " dp") {
+            prefs.keyGap = it
+            refreshPreview()
+        }
+        seekRow("Opasitas tombol", 0, 100, prefs.keyAlpha, " %") {
+            prefs.keyAlpha = it
+            refreshPreview()
+        }
+        note("Bentuk datar atau opasitas rendah cocok dipakai bersama gambar latar anime supaya gambarnya lebih terlihat.")
+        chipGroupRow(
+            "Efek partikel ketik",
+            listOf(
+                "auto" to "Sesuai tema", "off" to "Mati", "sakura" to "Sakura",
+                "star" to "Bintang", "spark" to "Percikan", "ripple" to "Riak",
+                "snow" to "Salju", "leaf" to "Daun",
+            ),
+            prefs.particleStyle,
+        ) { prefs.particleStyle = it }
+        note("Animasi ringan saat tombol ditekan dan berhenti otomatis begitu efek menghilang.")
+
         section("Ikon aplikasi", Icon.EMOJI)
         chipGroupRow(
             "Ikon di layar utama",
@@ -168,7 +204,7 @@ class SettingsActivity : Activity() {
 
         startPage() // Keyboard
         section("Toolbar di atas keyboard", Icon.GEAR)
-        note("Pilih tombol yang mau ditampilkan supaya tidak terlalu ramai. Pil bahasa dan gerigi selalu ada.")
+        note("Pilih tombol yang mau ditampilkan supaya tidak terlalu ramai. Pil bahasa dan gerigi selalu ada. Tahan pil A / あ / ア untuk mengubah teks hiragana ⇄ katakana.")
         val toolNames = listOf(
             "emoji" to "Emoji",
             "kaomoji" to "Kaomoji",
@@ -191,7 +227,7 @@ class SettingsActivity : Activity() {
         note("Tombol aksi cepat di toolbar. Maksimal 4 tombol, sisanya diabaikan.")
         val actionNames = listOf(
             "selectall" to "Pilih semua", "copy" to "Salin", "cut" to "Potong",
-            "paste" to "Tempel", "delword" to "Hapus kata",
+            "paste" to "Tempel", "delword" to "Hapus kata", "kanaswap" to "Ubah あ⇄ア",
         )
         for ((key, name) in actionNames) {
             switchRow("Tombol $name", null, key in prefs.customTools) { on ->
@@ -1212,7 +1248,20 @@ class SettingsActivity : Activity() {
     // ------------------------------------------------------------------ tema
 
     private fun buildThemeCard() {
-        val preview = ThemePreview(this).apply { theme = prefs.theme }
+        val preview = ThemePreview(this).apply {
+            theme = prefs.theme
+            keyShape = prefs.keyShape
+            keyBorder = prefs.keyBorder
+            keyGapDp = prefs.keyGap
+            keyAlpha = prefs.keyAlpha
+        }
+        refreshPreview = {
+            preview.theme = prefs.theme
+            preview.keyShape = prefs.keyShape
+            preview.keyBorder = prefs.keyBorder
+            preview.keyGapDp = prefs.keyGap
+            preview.keyAlpha = prefs.keyAlpha
+        }
         target.addView(preview, LinearLayout.LayoutParams(MATCH, dp(150)).apply { topMargin = dp(10) })
 
         // pilihan tema
@@ -1307,6 +1356,17 @@ class SettingsActivity : Activity() {
         }
         target.addView(toggle, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         target.addView(editor, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val shareRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        shareRow.addView(
+            pill("Salin kode tema", false) { copyThemeCode(prefs.theme) },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(6) },
+        )
+        shareRow.addView(
+            pill("Impor kode", false) { importThemeCode() },
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(6) },
+        )
+        target.addView(shareRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         target.addView(View(this), LinearLayout.LayoutParams(MATCH, dp(8)))
     }
 
@@ -1404,18 +1464,18 @@ class SettingsActivity : Activity() {
             .show()
     }
 
-    /** Menu untuk tema buatan sendiri: pakai, ganti nama, atau hapus. */
+    /** Menu untuk tema buatan sendiri: salin kode, ganti nama, atau hapus. */
     private fun manageSavedTheme(t: KeyTheme) {
         AlertDialog.Builder(this)
             .setTitle(t.name)
-            .setItems(arrayOf<CharSequence>("Ganti nama", "Hapus")) { _, which ->
-                if (which == 0) {
-                    askThemeName("Ganti nama tema", t.name) { name ->
+            .setItems(arrayOf<CharSequence>("Salin kode tema", "Ganti nama", "Hapus")) { _, which ->
+                when (which) {
+                    0 -> copyThemeCode(t)
+                    1 -> askThemeName("Ganti nama tema", t.name) { name ->
                         prefs.renameSavedTheme(t.id, name)
                         recreate()
                     }
-                } else {
-                    AlertDialog.Builder(this)
+                    else -> AlertDialog.Builder(this)
                         .setTitle("Hapus \"${t.name}\"?")
                         .setMessage("Tema ini hilang dari daftar. Tema lain tidak terpengaruh.")
                         .setPositiveButton("Hapus") { _, _ ->
@@ -1426,6 +1486,41 @@ class SettingsActivity : Activity() {
                         .show()
                 }
             }
+            .show()
+    }
+
+    private fun copyThemeCode(t: KeyTheme) {
+        val code = Themes.encode(t)
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Kode tema Anime Keyboard", code))
+        toast("Kode tema disalin")
+    }
+
+    private fun importThemeCode() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            hint = "AKB1:FFF0F5,FFFFFF,FFDCE7,..."
+            setTextColor(ink)
+            setHintTextColor(sub)
+        }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(input, FrameLayout.LayoutParams(MATCH, WRAP))
+        AlertDialog.Builder(this)
+            .setTitle("Impor kode tema")
+            .setMessage("Tempel kode tema satu baris (diawali AKB1:) untuk disimpan sebagai tema baru.")
+            .setView(box)
+            .setPositiveButton("Impor") { _, _ ->
+                val decoded = Themes.decode(input.text.toString())
+                if (decoded == null) {
+                    toast("Kode tema tidak valid")
+                } else {
+                    val saved = prefs.saveTheme(decoded)
+                    toast("Tema \"${saved.name}\" diimpor")
+                    recreate()
+                }
+            }
+            .setNegativeButton("Batal", null)
             .show()
     }
 
@@ -1642,7 +1737,35 @@ private class ThemePreview(context: Context) : View(context) {
             invalidate()
         }
 
+    var keyShape: String = "rounded"
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var keyBorder: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var keyGapDp: Int = 3
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var keyAlpha: Int = 100
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dpF(1f)
+    }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
@@ -1651,7 +1774,7 @@ private class ThemePreview(context: Context) : View(context) {
         c.drawRoundRect(0f, 0f, w, h, dpF(14f), dpF(14f), p)
 
         val pad = dpF(8f)
-        val gap = dpF(5f)
+        val gap = dpF((keyGapDp * 1.4f).coerceAtLeast(1f))
         val n = 6
         // baris saran kata di atas
         val barH = dpF(24f)
@@ -1665,6 +1788,12 @@ private class ThemePreview(context: Context) : View(context) {
         val top = pad + barH + gap
         val rowH = (h - top - pad - gap) / 2f
         val kw = (w - 2 * pad - gap * (n - 1)) / n
+        val radius = when (keyShape) {
+            "square" -> dpF(3f)
+            "pill" -> rowH / 2f
+            else -> dpF(8f)
+        }
+        val flat = keyShape == "flat"
         val letters = arrayOf("QWERTY", "ASDF")
         for (r in 0..1) {
             for (i in 0 until n) {
@@ -1672,13 +1801,27 @@ private class ThemePreview(context: Context) : View(context) {
                 val y = top + r * (rowH + gap)
                 val accentKey = r == 1 && i == 5
                 val specialKey = r == 1 && i == 0
-                p.color = when {
+                val pressedKey = r == 0 && i == 0
+                val rawColor = when {
                     accentKey -> theme.accent
                     specialKey -> theme.keySpecial
-                    r == 0 && i == 0 -> theme.keyPressed
+                    pressedKey -> theme.keyPressed
                     else -> theme.key
                 }
-                c.drawRoundRect(x, y, x + kw, y + rowH, dpF(8f), dpF(8f), p)
+                val alpha = when {
+                    flat && accentKey -> 190
+                    flat && pressedKey -> 115
+                    flat -> 0
+                    else -> (255 * keyAlpha / 100).coerceIn(0, 255)
+                }
+                if (alpha > 0) {
+                    p.color = withAlpha(rawColor, alpha)
+                    c.drawRoundRect(x, y, x + kw, y + rowH, radius, radius, p)
+                }
+                if (keyBorder) {
+                    borderPaint.color = withAlpha(if (accentKey) theme.accent else theme.hint, if (accentKey) 185 else 110)
+                    c.drawRoundRect(x, y, x + kw, y + rowH, radius, radius, borderPaint)
+                }
 
                 val cx = x + kw / 2f
                 val cy = y + rowH / 2f
