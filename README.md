@@ -17,6 +17,14 @@
 
 Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua jalan offline, tanpa akun, tanpa iklan, dan tanpa library UI tambahan. Seluruh tampilannya digambar langsung dengan Canvas, jadi ringan.
 
+## Baru di 2.0
+
+- **Tampilan pengaturan didesain ulang** dengan gaya anime yang lebih ekspresif, tapi tetap rapi dan tertata
+- **Aksen aplikasi mengikuti tema keyboard** yang sedang aktif — ganti tema, warna banner, tombol, chip, dan navigasi ikut berubah (kontras teks tetap dijaga, termasuk tema terang seperti Kaminari dan Akiba Neon)
+- **Banner gradien di tiap tab** dengan dekorasi bintang, kelopak sakura, dan glif kana
+- **Navigasi bawah melayang** berbentuk pil, dengan tab aktif bergradien aksen
+- **Pengaturan dikelompokkan lebih jelas**: toolbar, tombol & gestur, suara, dan mode horizontal kini terpisah; frasa & kaomoji jadi satu kelompok; catatan penjelasan tampil sebagai inset lembut dan aksi berbahaya (atur ulang, hapus kata) diberi warna peringatan
+
 ## Fitur
 
 ### Mengetik
@@ -33,7 +41,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Ganti keyboard**: tahan spasi tanpa menggeser, atau pasang tombol bola dunia di toolbar dari pengaturan
 - **Tombol toolbar kustom**: pilih Pilih semua, Salin, Potong, Tempel, Hapus kata, Ubah あ⇄ア, atau teks cepat (kaomoji, salam) sebagai tombol di toolbar
 - **Suara dari file sendiri**: pilih MP3, OGG, atau WAV pendek sebagai bunyi tombol
-- **Aplikasi pengaturan** dengan navigasi bawah (Beranda, Tema, Keyboard, Teks, Lainnya), kolom coba ketik, dan tombol atur ulang
+- **Aplikasi pengaturan** dengan navigasi bawah melayang (Beranda, Tema, Keyboard, Teks, Lainnya), banner gradien tiap tab, kolom coba ketik, dan tombol atur ulang
 - **Pratinjau & cari**: pratinjau keyboard langsung berubah saat tema dipilih; kolom cari di Beranda untuk lompat ke pengaturan (mis. "getar")
 - **Mode horizontal**: tinggi tombol, baris angka, dan lebar keyboard bisa diatur sendiri saat HP dimiringkan
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
@@ -53,7 +61,7 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Gaya teks**: Fullwidth, Small caps, Script, Bubble, Monospace, UwU speak, dan Sparkle
 
 ### Tampilan dan suara
-- Layar pengaturan rapi dan ikut mode gelap/terang HP, dengan pintasan untuk lompat ke bagian yang dicari
+- Layar pengaturan rapi, ikut mode gelap/terang HP, dan aksennya mengikuti tema keyboard aktif, dengan pintasan untuk lompat ke bagian yang dicari
 - 12 tema bawaan: Sakura, Midnight Tokyo, Fontaine, Matcha, Akiba Neon, Mizu (air), Honoo (api), Mori (hutan), Kaminari (petir), Momiji (musim gugur), Yuki (salju), dan Material You (warna dari wallpaper, ikut mode gelap/terang)
 - Tema kustom dengan color picker, pratinjau langsung, dan **berbagi tema lewat kode singkat** (`AKB1:...`)
 - Tema otomatis: satu tema untuk mode terang dan satu untuk mode gelap
