@@ -42,6 +42,11 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
     private enum class Kana { OFF, HIRAGANA, KATAKANA }
 
+    /** Tombol aksi cepat: ikon bawaan (icon != null) atau teks (あ⇄ア/teks cepat pengguna). */
+    private class CustomTool(
+        val icon: Icon?, val label: String, val desc: String, val action: () -> Unit,
+    )
+
     private lateinit var prefs: Prefs
     private lateinit var keySounds: KeySounds
     private lateinit var userDict: UserDict
@@ -60,7 +65,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
     private var oneHandButton: IconView? = null
     private var privateButton: IconView? = null
     private var globeButton: IconView? = null
-    private val customButtons = ArrayList<TextView>()
+    private val customButtons = ArrayList<View>()
     private var lastSpaceAt = 0L
     private var privateMode = false
     private var appliedToolbar: String? = null
@@ -351,9 +356,10 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         fun lp(weight: Float = 1f) =
             LinearLayout.LayoutParams(0, MATCH, weight).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) }
 
-        fun addIcon(icon: Icon, onClick: () -> Unit): IconView {
+        fun addIcon(icon: Icon, desc: String, onClick: () -> Unit): IconView {
             val v = IconView(this, icon).apply {
                 iconSizeDp = 20f
+                contentDescription = desc
                 setOnClickListener { onClick() }
             }
             bar.addView(v, lp())
@@ -382,57 +388,71 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
 
         // tengah: panel ekstra
         val tools = listOf(
-            Triple("emoji", ExtrasPanel.Tab.EMOJI, Icon.EMOJI),
-            Triple("kaomoji", ExtrasPanel.Tab.KAOMOJI, Icon.KAOMOJI),
-            Triple("phrases", ExtrasPanel.Tab.PHRASES, Icon.CHAT),
-            Triple("clipboard", ExtrasPanel.Tab.CLIPBOARD, Icon.CLIPBOARD),
-            Triple("style", ExtrasPanel.Tab.STYLE, Icon.SPARKLE),
-        ).filter { it.first !in hidden }
+            listOf("emoji", "Emoji"), listOf("kaomoji", "Kaomoji"),
+            listOf("phrases", "Frasa"), listOf("clipboard", "Klip dan alat edit"),
+            listOf("style", "Gaya teks"),
+        ).zip(
+            listOf(
+                ExtrasPanel.Tab.EMOJI to Icon.EMOJI, ExtrasPanel.Tab.KAOMOJI to Icon.KAOMOJI,
+                ExtrasPanel.Tab.PHRASES to Icon.CHAT, ExtrasPanel.Tab.CLIPBOARD to Icon.CLIPBOARD,
+                ExtrasPanel.Tab.STYLE to Icon.SPARKLE,
+            ),
+        ).filter { it.first[0] !in hidden }
         if (tools.isNotEmpty()) divider()
-        for ((_, tab, icon) in tools) {
-            toolButtons[tab] = addIcon(icon) { togglePanel(tab) }
+        for ((keyDesc, tabIcon) in tools) {
+            toolButtons[tabIcon.first] = addIcon(tabIcon.second, keyDesc[1]) { togglePanel(tabIcon.first) }
         }
 
         // tombol aksi cepat pilihan pengguna
         val custom = customToolbarItems()
         if (custom.isNotEmpty()) {
             divider()
-            for ((label, action) in custom) {
-                val tv = TextView(this).apply {
-                    text = label
-                    textSize = 12f
-                    typeface = Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    setSingleLine()
-                    ellipsize = TextUtils.TruncateAt.END
-                    setOnClickListener { action() }
+            for (tool in custom) {
+                val toolIcon = tool.icon
+                val v: View = if (toolIcon != null) {
+                    IconView(this, toolIcon).apply {
+                        iconSizeDp = 20f
+                        contentDescription = tool.desc
+                        setOnClickListener { tool.action() }
+                    }
+                } else {
+                    TextView(this).apply {
+                        text = tool.label
+                        textSize = 12f
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        setSingleLine()
+                        ellipsize = TextUtils.TruncateAt.END
+                        contentDescription = tool.desc
+                        setOnClickListener { tool.action() }
+                    }
                 }
-                bar.addView(tv, lp())
-                customButtons.add(tv)
+                bar.addView(v, lp())
+                customButtons.add(v)
             }
         }
 
         // kanan: tampilan, privasi, pengaturan
         divider()
-        if ("onehand" !in hidden) oneHandButton = addIcon(Icon.ONE_HAND) { toggleOneHand() }
-        if ("private" !in hidden) privateButton = addIcon(Icon.LOCK) { togglePrivate() }
-        if (prefs.switchButton) globeButton = addIcon(Icon.GLOBE) { openKeyboardPicker() }
-        settingsButton = addIcon(Icon.GEAR) { openSettings() }
+        if ("onehand" !in hidden) oneHandButton = addIcon(Icon.ONE_HAND, "Mode satu tangan") { toggleOneHand() }
+        if ("private" !in hidden) privateButton = addIcon(Icon.LOCK, "Mode privat") { togglePrivate() }
+        if (prefs.switchButton) globeButton = addIcon(Icon.GLOBE, "Ganti keyboard") { openKeyboardPicker() }
+        settingsButton = addIcon(Icon.GEAR, "Pengaturan") { openSettings() }
         AppFont.apply(bar)
     }
 
     /** Maksimal 4 tombol aksi cepat: aksi bawaan dulu, lalu teks cepat. */
-    private fun customToolbarItems(): List<Pair<String, () -> Unit>> {
+    private fun customToolbarItems(): List<CustomTool> {
         val on = prefs.customTools
-        val items = ArrayList<Pair<String, () -> Unit>>()
-        if ("selectall" in on) items.add("Pilih" to { editAction(android.R.id.selectAll) })
-        if ("copy" in on) items.add("Salin" to { editAction(android.R.id.copy) })
-        if ("cut" in on) items.add("Potong" to { editAction(android.R.id.cut) })
-        if ("paste" in on) items.add("Tempel" to { editAction(android.R.id.paste) })
-        if ("delword" in on) items.add("Hapus" to { onDeleteWord() })
-        if ("kanaswap" in on) items.add("あ⇄ア" to { convertKanaText() })
+        val items = ArrayList<CustomTool>()
+        if ("selectall" in on) items.add(CustomTool(Icon.SELECT_ALL, "Pilih", "Pilih semua") { editAction(android.R.id.selectAll) })
+        if ("copy" in on) items.add(CustomTool(Icon.COPY, "Salin", "Salin") { editAction(android.R.id.copy) })
+        if ("cut" in on) items.add(CustomTool(Icon.CUT, "Potong", "Potong") { editAction(android.R.id.cut) })
+        if ("paste" in on) items.add(CustomTool(Icon.PASTE, "Tempel", "Tempel") { editAction(android.R.id.paste) })
+        if ("delword" in on) items.add(CustomTool(Icon.DELETE_WORD, "Hapus", "Hapus kata") { onDeleteWord() })
+        if ("kanaswap" in on) items.add(CustomTool(null, "あ⇄ア", "Ubah hiragana katakana") { convertKanaText() })
         val texts = prefs.customToolTexts.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(3)
-        for (t in texts) items.add(t to { insertText(t) })
+        for (t in texts) items.add(CustomTool(null, t, t) { insertText(t) })
         return items.take(4)
     }
 
@@ -458,7 +478,7 @@ class AnimeKeyboardService : InputMethodService(), KeyboardView.Listener, Extras
         privateButton?.let { styleToolButton(it, privateMode, t, fg) }
         globeButton?.let { styleToolButton(it, false, t, fg) }
         for (b in customButtons) {
-            b.setTextColor(fg)
+            if (b is TextView) b.setTextColor(fg)
             styleToolButton(b, false, t, fg)
         }
         styleToolButton(settingsButton, false, t, fg)

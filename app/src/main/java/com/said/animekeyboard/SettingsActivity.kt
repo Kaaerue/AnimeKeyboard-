@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -31,6 +32,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -598,6 +600,20 @@ class SettingsActivity : Activity() {
             intArrayOf(vivid(accentRaw), accent2),
         ).apply { cornerRadius = dpF(radiusDp) }
 
+    /**
+     * Paksa outline (bentuk bayangan elevation) mengikuti sudut membulat latar.
+     * Tanpa ini Android memakai outline persegi view, sehingga bayangan
+     * permukaan melayang seperti pil navigasi terlihat berkotak di sudutnya.
+     */
+    private fun View.roundedOutline(radiusDp: Float) {
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dpF(radiusDp))
+            }
+        }
+        clipToOutline = true
+    }
+
     private fun ripple(base: Drawable): Drawable =
         RippleDrawable(ColorStateList.valueOf(withAlpha(accent, 48)), base, null)
 
@@ -639,11 +655,13 @@ class SettingsActivity : Activity() {
         val content = FrameLayout(this)
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // navigasi bawah melayang berbentuk pil
+        // navigasi bawah melayang berbentuk pil; outline membulat supaya
+        // bayangannya mengikuti bentuk pil, bukan kotak persegi view-nya
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = rounded(card, 32f, hair)
-            elevation = dpF(8f)
+            elevation = dpF(6f)
+            roundedOutline(32f)
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         tabSpecs.forEachIndexed { i, (icon, name) ->
@@ -720,6 +738,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = rounded(card, 24f, hair)
             elevation = dpF(if (dark) 0f else 2f)
+            roundedOutline(24f)
             setPadding(dp(16), dp(4), dp(16), dp(4))
             visibility = View.GONE
         }
@@ -738,6 +757,7 @@ class SettingsActivity : Activity() {
         val searchWrap = FrameLayout(this).apply {
             background = rounded(card, 28f, hair)
             elevation = dpF(if (dark) 0f else 2f)
+            roundedOutline(28f)
         }
         searchWrap.addView(
             label("⌕", 22f, accent, true).apply { gravity = Gravity.CENTER },
@@ -834,7 +854,7 @@ class SettingsActivity : Activity() {
     private fun buildHero() {
         val box = FrameLayout(this).apply {
             background = gradient(28f)
-            clipToOutline = true
+            roundedOutline(28f)
             elevation = dpF(if (dark) 0f else 3f)
             setPadding(dp(22), dp(24), dp(22), dp(22))
         }
@@ -893,7 +913,7 @@ class SettingsActivity : Activity() {
     private fun tabHeader(title: String, desc: String, chip: String? = null) {
         val box = FrameLayout(this).apply {
             background = gradient(28f)
-            clipToOutline = true
+            roundedOutline(28f)
             elevation = dpF(if (dark) 0f else 3f)
             setPadding(dp(22), dp(20), dp(22), dp(20))
         }
@@ -954,6 +974,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = rounded(card, 26f, hair)
             elevation = dpF(if (dark) 0f else 2f)
+            roundedOutline(26f)
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
         col.addView(cardView, LinearLayout.LayoutParams(MATCH, WRAP))
