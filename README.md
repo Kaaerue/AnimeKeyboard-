@@ -17,6 +17,13 @@
 
 Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua jalan offline, tanpa akun, tanpa iklan, dan tanpa library UI tambahan. Seluruh tampilannya digambar langsung dengan Canvas, jadi ringan.
 
+## Baru di 2.2
+
+- **Dua panel besar: Keyboard ⇄ Galeri** — pemilih tersegmentasi di atas aplikasi; panel terakhir yang dibuka diingat, dan navigasi bawah berganti mengikuti panelnya (Keyboard: Beranda, Tema, Keyboard, Teks, Lainnya; Galeri: Foto, Wajah, Album, Favorit). Semua pengaturan lama tetap sama
+- **Tema Material 3 Expressive** — palet tonal diturunkan dari seed aksen tema keyboard aktif (primary, primary-container, secondary-container, surface, surface-container), bentuk bermorf dari kotak membulat 12 ke pil saat terpilih/ditekan, spring ringan untuk bentuk dan posisi, switch dan FAB mengikuti ukuran M3; animasi morph mati sendiri bila animasi sistem dimatikan
+- **Panel Galeri tahap awal** — pilih foto lewat pemilih foto sistem (boleh banyak sekaligus) tanpa izin galeri atau internet baru; hanya URI foto pilihanmu yang disimpan lokal, file aslinya tidak disalin. Ketuk foto untuk melihat lebih besar, tahan lama untuk menandai favorit atau melepasnya dari galeri aplikasi (file asli tidak terhapus), dan ada filter Semua/Favorit
+- **Wajah dan Album menyusul** — tab Wajah dan Album di tahap ini masih keadaan kosong yang jujur: pengelompokan foto per wajah (offline, di perangkat) dan album adalah tahap berikutnya, belum ada deteksi wajah di versi ini
+
 ## Baru di 2.1.1
 
 - **Beranda jadi dashboard**: banner kini menampilkan status keyboard, tema aktif, versi, dan keterangan offline sebagai chip, plus pratinjau keyboard langsung dan tombol aksi cepat ke tab Tema, Keyboard, dan Teks
@@ -55,7 +62,8 @@ Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua
 - **Ganti keyboard**: tahan spasi tanpa menggeser, atau pasang tombol bola dunia di toolbar dari pengaturan
 - **Tombol toolbar kustom**: pilih Pilih semua, Salin, Potong, Tempel, Hapus kata, Ubah あ⇄ア, atau teks cepat (kaomoji, salam) sebagai tombol di toolbar
 - **Suara dari file sendiri**: pilih MP3, OGG, atau WAV pendek sebagai bunyi tombol
-- **Aplikasi pengaturan** dengan navigasi bawah melayang (Beranda, Tema, Keyboard, Teks, Lainnya), banner gradien tiap tab, kolom coba ketik, dan tombol atur ulang
+- **Aplikasi pengaturan dua panel** (Keyboard ⇄ Galeri) bertema Material 3 Expressive, navigasi bawah melayang yang berganti per panel, banner gradien tiap tab, kolom coba ketik, dan tombol atur ulang
+- **Panel Galeri**: foto pilihanmu lewat pemilih foto sistem, grid thumbnail, favorit, dan filter Semua/Favorit — tanpa izin galeri/internet; pengelompokan per wajah menyusul
 - **Pratinjau & cari**: pratinjau keyboard langsung berubah saat tema dipilih; kolom cari di Beranda untuk lompat ke pengaturan (mis. "getar")
 - **Mode horizontal**: tinggi tombol, baris angka, dan lebar keyboard bisa diatur sendiri saat HP dimiringkan
 - **Gestur**: geser di spasi untuk memindahkan kursor, geser kiri di tombol hapus untuk menghapus per kata
@@ -146,3 +154,4 @@ Semua kode ada di `app/src/main/java/com/said/animekeyboard/`.
 - Tidak meminta izin internet, jadi tidak ada data yang keluar dari perangkat.
 - Riwayat clipboard hanya ada di memori dan hilang saat keyboard dihentikan. Yang disimpan di perangkat hanya item yang kamu sematkan, sampai kamu melepasnya. Teks yang ditandai sensitif oleh aplikasi lain tidak ditangkap.
 - Kamus pribadi disimpan di file lokal milik aplikasi dan tidak pernah dikirim ke mana pun. Fitur ini mati sendiri di kolom password, email, URL, dan terminal, bisa dimatikan, dan isinya bisa dihapus kapan saja.
+- Panel Galeri hanya menyimpan URI foto yang kamu pilih sendiri lewat pemilih foto sistem (tanpa izin galeri). File foto tidak disalin dan tidak dikirim ke mana pun; melepas foto dari galeri aplikasi tidak menghapus file aslinya.

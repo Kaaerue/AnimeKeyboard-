@@ -1,5 +1,6 @@
 package com.said.animekeyboard
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -33,9 +34,12 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.MotionEvent
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -57,6 +61,7 @@ class SettingsActivity : Activity() {
     private val exportCode = 1002
     private val importCode = 1003
     private val pickSoundCode = 1004
+    private val pickGalleryCode = 1005
 
     // palet layar pengaturan: terang/gelap mengikuti HP, aksen mengikuti tema keyboard aktif
     private var dark = false
@@ -74,6 +79,16 @@ class SettingsActivity : Activity() {
     private var danger = 0xFFC62828.toInt()
     private var dangerSoft = 0xFFFDECEA.toInt()
 
+    // peran warna Material 3 Expressive, diturunkan dari seed = aksen tema aktif
+    private var primary = 0xFF9C2B5A.toInt()
+    private var onPrimary = Color.WHITE
+    private var primaryContainer = 0xFFFFD9E6.toInt()
+    private var onPrimaryContainer = 0xFF5E1132.toInt()
+    private var secondaryContainer = 0xFFF6DDE8.toInt()
+    private var onSecondaryContainer = 0xFF4A2436.toInt()
+    private var surfaceContainer = Color.WHITE
+    private var surfaceContainerHigh = 0xFFF1DDE6.toInt()
+
     // halaman per tab dan navigasi bawah
     private val pages = ArrayList<ScrollView>()
     private class Tab(val item: LinearLayout, val icon: IconView, val label: TextView)
@@ -86,16 +101,42 @@ class SettingsActivity : Activity() {
         found.add(Found(title, (title + " " + (extra ?: "")).lowercase(), pages.size - 1, view))
     }
     private var currentTab = 0
-    private val tabSpecs = listOf(
+
+    // dua panel besar: Keyboard (halaman 0-4) dan Galeri (halaman 5-8)
+    private enum class Panel { KEYBOARD, GALERI }
+    private var currentPanel = Panel.KEYBOARD
+    private var keyboardTab = 0
+    private var galleryTab = 5
+    private lateinit var navBar: LinearLayout
+    private lateinit var fab: TextView
+    private val segmentViews = ArrayList<Pair<LinearLayout, Panel>>()
+    private val keyboardTabSpecs = listOf(
         Icon.HOME to "Beranda", Icon.PALETTE to "Tema", Icon.KEYBOARD to "Keyboard",
         Icon.TEXT to "Teks", Icon.MORE to "Lainnya",
     )
+    private val galleryTabSpecs = listOf(
+        Icon.IMAGE to "Foto", Icon.FACE to "Wajah", Icon.ALBUM to "Album", Icon.HEART to "Favorit",
+    )
+    private fun pageOffset(panel: Panel) = if (panel == Panel.KEYBOARD) 0 else keyboardTabSpecs.size
+    private fun panelOfPage(page: Int) =
+        if (page < keyboardTabSpecs.size) Panel.KEYBOARD else Panel.GALERI
 
-    // token desain: satu skala radius/spasi untuk seluruh layar pengaturan
-    private val radiusBanner = 28f
-    private val radiusCard = 24f
+    // galeri: penyimpanan lokal + wadah grid yang digambar ulang saat berubah
+    private lateinit var galleryStore: GalleryStore
+    private var galleryFilterFav = false
+    private var photoGrid: LinearLayout? = null
+    private var favGrid: LinearLayout? = null
+    private var faceCountLabel: TextView? = null
+    private val thumbCache = HashMap<String, Bitmap>()
+
+    // token bentuk M3 Expressive: 12/16/20/28/32/48/full
+    private val radiusBanner = 32f
+    private val radiusCard = 28f
     private val radiusControl = 16f
     private val radiusChip = 24f
+    private val radius12 = 12f
+    private val radius20 = 20f
+    private val radiusFull = 100f
     private var homePreview: ThemePreview? = null
 
     private var refreshSwatches: () -> Unit = {}
@@ -138,6 +179,22 @@ class SettingsActivity : Activity() {
         bgColor = blend(bgColor, accentRaw, if (dark) 0.05f else 0.035f)
         hair = blend(hair, accentRaw, 0.10f)
         dangerSoft = blend(card, danger, if (dark) 0.20f else 0.10f)
+
+        // peran M3 dari seed aksen tema: primary cukup kontras di atas surface,
+        // container adalah cucian seed di atas surface, teks di atasnya dijaga terbaca
+        primary = readableAccent(vivid(accentRaw), bgColor)
+        onPrimary = if (contrast(Color.WHITE, primary) >= contrast(Color.BLACK, primary)) {
+            Color.WHITE
+        } else {
+            Color.BLACK
+        }
+        primaryContainer = blend(bgColor, accentRaw, if (dark) 0.38f else 0.24f)
+        onPrimaryContainer = readableAccent(accentRaw, primaryContainer)
+        secondaryContainer = blend(bgColor, accent2, if (dark) 0.30f else 0.18f)
+        onSecondaryContainer = readableAccent(accent2, secondaryContainer)
+        surfaceContainer = card
+        surfaceContainerHigh = blend(card, accentRaw, if (dark) 0.16f else 0.10f)
+        soft = primaryContainer
     }
 
     /** Campur dua warna; [ratio] 0 = warna [a] penuh, 1 = warna [b] penuh. */
@@ -196,6 +253,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        galleryStore = GalleryStore(this)
         previewSounds = KeySounds(this)
         initPalette()
         window.navigationBarColor = bgColor
@@ -544,7 +602,9 @@ class SettingsActivity : Activity() {
                 .show().also { styleDialog(it) }
         }
 
+        buildGalleryPages()
         buildTabs(savedInstanceState)
+        refreshGallery()
     }
 
     override fun onResume() {
@@ -554,6 +614,7 @@ class SettingsActivity : Activity() {
         refreshSwatches()
         refreshEditor()
         refreshPreview()
+        refreshGallery()
     }
 
     override fun onDestroy() {
@@ -602,6 +663,40 @@ class SettingsActivity : Activity() {
             setColor(Color.WHITE)
         }
         return RippleDrawable(ColorStateList.valueOf(withAlpha(accent, 52)), base, mask)
+    }
+
+    /** Skala animasi sistem; 0 berarti pengguna mematikan animasi, morph jadi seketika. */
+    private fun animatorScale(): Float = try {
+        android.provider.Settings.Global.getFloat(
+            contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        )
+    } catch (e: Exception) {
+        1f
+    }
+
+    /**
+     * Morph sudut membulat ala M3 Expressive: spring spasial dengan overshoot
+     * ringan untuk bentuk. Warna tidak dianimasikan di sini (easing tanpa overshoot
+     * cukup lewat pergantian latar seketika + ripple).
+     */
+    private fun morphRadius(drawable: GradientDrawable, fromDp: Float, toDp: Float) {
+        if (animatorScale() == 0f || fromDp == toDp) {
+            drawable.cornerRadius = dpF(toDp)
+            return
+        }
+        ValueAnimator.ofFloat(fromDp, toDp).apply {
+            duration = 380
+            interpolator = OvershootInterpolator(1.25f)
+            addUpdateListener { drawable.cornerRadius = dpF(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    /** Latar bermorf: kembalikan drawable-nya supaya radiusnya bisa dianimasikan. */
+    private fun morphBackground(view: View, color: Int, radiusDp: Float): GradientDrawable {
+        val d = rounded(color, radiusDp)
+        view.background = rippleMasked(d, radiusFull)
+        return d
     }
 
     /** Latar kolom isian: garis halus, berubah aksen saat kolom sedang fokus. */
@@ -706,20 +801,79 @@ class SettingsActivity : Activity() {
         target = c
     }
 
-    private fun buildTabs(saved: Bundle?) {
-        val content = FrameLayout(this)
-        for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
-
-        // navigasi bawah melayang berbentuk pil; outline membulat supaya
-        // bayangannya mengikuti bentuk pil, bukan kotak persegi view-nya
-        val bar = LinearLayout(this).apply {
+    /** Pemilih panel tersegmentasi Keyboard ⇄ Galeri, bermorf 12 -> pil seperti prototipe. */
+    private fun buildSegmented(): LinearLayout {
+        val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(card, radiusBanner, hair)
-            elevation = dpF(8f)
-            roundedOutline(radiusBanner)
+            background = rounded(surfaceContainer, radiusFull)
+            elevation = dpF(if (dark) 0f else 1f)
+            roundedOutline(radiusFull)
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
-        tabSpecs.forEachIndexed { i, (icon, name) ->
+        val specs = listOf(
+            Triple(Panel.KEYBOARD, Icon.KEYBOARD, "Keyboard"),
+            Triple(Panel.GALERI, Icon.IMAGE, "Galeri"),
+        )
+        for ((panel, icon, name) in specs) {
+            val iv = IconView(this, icon).apply { iconSizeDp = 21f }
+            val lbl = label(name, 15f, sub, true).apply { gravity = Gravity.CENTER }
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                minimumHeight = dp(52)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                contentDescription = "Panel $name"
+                setOnClickListener { selectPanel(panel) }
+            }
+            item.addView(iv, LinearLayout.LayoutParams(dp(30), dp(28)))
+            item.addView(lbl, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(4) })
+            wrap.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
+            segmentViews.add(item to panel)
+        }
+        return wrap
+    }
+
+    private fun refreshSegmented(animate: Boolean) {
+        for ((item, panel) in segmentViews) {
+            val on = panel == currentPanel
+            val iv = item.getChildAt(0) as IconView
+            val lbl = item.getChildAt(1) as TextView
+            iv.tint = if (on) onPrimary else sub
+            iv.filled = on
+            lbl.setTextColor(if (on) onPrimary else sub)
+            item.isSelected = on
+            val targetRadius = if (on) radiusFull else radius12
+            val existing = item.tag as? GradientDrawable
+            if (existing == null) {
+                item.tag = morphBackground(item, if (on) primary else surfaceContainer, targetRadius)
+            } else {
+                existing.setColor(if (on) primary else surfaceContainer)
+                if (animate) {
+                    morphRadius(existing, if (on) radius12 else radiusFull, targetRadius)
+                } else {
+                    existing.cornerRadius = dpF(targetRadius)
+                }
+            }
+        }
+    }
+
+    private fun selectPanel(panel: Panel) {
+        if (panel == currentPanel) return
+        currentPanel = panel
+        prefs.lastPanel = if (panel == Panel.GALERI) "galeri" else "keyboard"
+        refreshSegmented(animate = true)
+        renderNav()
+        selectTab(if (panel == Panel.KEYBOARD) keyboardTab else galleryTab)
+    }
+
+    /** Navigasi bawah melayang; isinya berganti mengikuti panel yang aktif. */
+    private fun renderNav() {
+        navBar.removeAllViews()
+        tabs.clear()
+        val specs = if (currentPanel == Panel.KEYBOARD) keyboardTabSpecs else galleryTabSpecs
+        val offset = pageOffset(currentPanel)
+        specs.forEachIndexed { i, (icon, name) ->
+            val page = offset + i
             val iv = IconView(this, icon).apply { iconSizeDp = 22f }
             val lbl = label(name, 11.5f, sub, true).apply { gravity = Gravity.CENTER }
             val item = LinearLayout(this).apply {
@@ -728,21 +882,67 @@ class SettingsActivity : Activity() {
                 minimumHeight = dp(56)
                 setPadding(dp(2), dp(7), dp(2), dp(6))
                 contentDescription = "Tab $name"
-                setOnClickListener { selectTab(i) }
+                setOnClickListener { selectTab(page) }
             }
             item.addView(iv, LinearLayout.LayoutParams(dp(30), dp(25)))
             item.addView(lbl, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
-            bar.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
+            navBar.addView(item, LinearLayout.LayoutParams(0, WRAP, 1f))
             tabs.add(Tab(item, iv, lbl))
+        }
+        refreshNavSelection()
+    }
+
+    private fun refreshNavSelection() {
+        val offset = pageOffset(currentPanel)
+        tabs.forEachIndexed { idx, t ->
+            val on = offset + idx == currentTab
+            val targetRadius = if (on) radiusFull else radius12
+            val existing = t.item.tag as? GradientDrawable
+            if (existing == null) {
+                t.item.tag = morphBackground(
+                    t.item, if (on) primaryContainer else surfaceContainer, targetRadius,
+                )
+            } else {
+                existing.setColor(if (on) primaryContainer else surfaceContainer)
+                existing.cornerRadius = dpF(targetRadius)
+            }
+            t.item.isSelected = on
+            t.icon.tint = if (on) onPrimaryContainer else sub
+            t.icon.filled = on
+            t.label.setTextColor(if (on) onPrimaryContainer else sub)
+        }
+    }
+
+    private fun buildTabs(saved: Bundle?) {
+        val content = FrameLayout(this)
+        for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        // navigasi bawah melayang berbentuk pil; outline membulat supaya
+        // bayangannya mengikuti bentuk pil, bukan kotak persegi view-nya
+        navBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(surfaceContainer, radiusFull)
+            elevation = dpF(8f)
+            roundedOutline(radiusFull)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bgColor)
         }
+        root.addView(
+            buildSegmented(),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply {
+                leftMargin = dp(16)
+                rightMargin = dp(16)
+                topMargin = dp(14)
+                bottomMargin = dp(4)
+            },
+        )
         root.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
         root.addView(
-            bar,
+            navBar,
             LinearLayout.LayoutParams(MATCH, WRAP).apply {
                 leftMargin = dp(16)
                 rightMargin = dp(16)
@@ -750,10 +950,49 @@ class SettingsActivity : Activity() {
                 bottomMargin = dp(14)
             },
         )
-        AppFont.apply(root)
-        setContentView(root)
 
-        val start = (saved?.getInt("tab", 0) ?: 0).coerceIn(0, pages.size - 1)
+        // FAB tambah foto: 56dp radius 16, hanya tampil di tab Foto panel Galeri
+        fab = label("+", 28f, onPrimaryContainer, false).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Pilih foto untuk ditambahkan ke galeri"
+            elevation = dpF(6f)
+            roundedOutline(radiusControl)
+            visibility = View.GONE
+            val bg = rounded(primaryContainer, radiusControl)
+            background = rippleMasked(bg, radiusFull)
+            setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> morphRadius(bg, radiusControl, radiusFull)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        morphRadius(bg, radiusFull, radiusControl)
+                }
+                false
+            }
+            setOnClickListener { pickGalleryPhotos() }
+        }
+        val frame = FrameLayout(this).apply { setBackgroundColor(bgColor) }
+        frame.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
+        frame.addView(
+            fab,
+            FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
+                rightMargin = dp(20)
+                bottomMargin = dp(104)
+            },
+        )
+        AppFont.apply(frame)
+        setContentView(frame)
+
+        currentPanel = when (saved?.getString("panel") ?: prefs.lastPanel) {
+            "galeri" -> Panel.GALERI
+            else -> Panel.KEYBOARD
+        }
+        keyboardTab = (saved?.getInt("keyboardTab", 0) ?: 0).coerceIn(0, keyboardTabSpecs.size - 1)
+        galleryTab = (saved?.getInt("galleryTab", pageOffset(Panel.GALERI))
+            ?: pageOffset(Panel.GALERI))
+            .coerceIn(pageOffset(Panel.GALERI), pages.size - 1)
+        refreshSegmented(animate = false)
+        renderNav()
+        val start = if (currentPanel == Panel.KEYBOARD) keyboardTab else galleryTab
         selectTab(start)
         // kembalikan posisi gulir halaman yang sedang dibuka (mis. setelah recreate)
         val y = saved?.getIntArray("scroll")?.getOrNull(start) ?: 0
@@ -772,31 +1011,35 @@ class SettingsActivity : Activity() {
     private fun selectTab(i: Int) {
         val changed = i != currentTab
         currentTab = i
-        pages.forEachIndexed { idx, p -> p.visibility = if (idx == i) View.VISIBLE else View.GONE }
-        tabs.forEachIndexed { idx, t ->
-            val on = idx == i
-            t.item.background = if (on) {
-                rippleMasked(gradient(radiusCard), radiusCard)
-            } else {
-                rippleMasked(rounded(card, radiusCard), radiusCard)
-            }
-            t.item.isSelected = on
-            t.icon.tint = if (on) onAccent else sub
-            t.icon.filled = on
-            t.label.setTextColor(if (on) onAccent else sub)
+        val panel = panelOfPage(i)
+        if (panel == Panel.KEYBOARD) keyboardTab = i else galleryTab = i
+        if (panel != currentPanel) {
+            // mis. lompat dari pencarian pengaturan saat sedang di panel Galeri
+            currentPanel = panel
+            prefs.lastPanel = if (panel == Panel.GALERI) "galeri" else "keyboard"
+            refreshSegmented(animate = true)
+            renderNav()
         }
-        // transisi halaman yang halus: memudar sambil naik sedikit
-        if (changed && pages[i].width > 0) {
+        pages.forEachIndexed { idx, p -> p.visibility = if (idx == i) View.VISIBLE else View.GONE }
+        refreshNavSelection()
+        if (::fab.isInitialized) {
+            fab.visibility = if (i == pageOffset(Panel.GALERI)) View.VISIBLE else View.GONE
+        }
+        // transisi halaman: spring spasial ringan (naik + memudar), mati bila animasi sistem mati
+        if (changed && pages[i].width > 0 && animatorScale() > 0f) {
             val page = pages[i]
             page.alpha = 0f
-            page.translationY = dpF(10f)
-            page.animate().alpha(1f).translationY(0f).setDuration(220).start()
+            page.translationY = dpF(14f)
+            page.animate().alpha(1f).translationY(0f).setDuration(320)
+                .setInterpolator(OvershootInterpolator(0.9f)).start()
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt("tab", currentTab)
+        outState.putString("panel", if (currentPanel == Panel.GALERI) "galeri" else "keyboard")
+        outState.putInt("keyboardTab", keyboardTab)
+        outState.putInt("galleryTab", galleryTab)
         outState.putIntArray("scroll", IntArray(pages.size) { pages[it].scrollY })
     }
 
@@ -928,7 +1171,7 @@ class SettingsActivity : Activity() {
                         setOnClickListener { jump(f) }
                     }
                     row.addView(label(f.title, 15f, ink, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-                    row.addView(label(tabSpecs[f.page].second + "  ›", 12f, accent, true))
+                    row.addView(label(keyboardTabSpecs[f.page].second + "  ›", 12f, accent, true))
                     if (results.childCount > 0) {
                         results.addView(View(this@SettingsActivity).apply { setBackgroundColor(hair) }, LinearLayout.LayoutParams(MATCH, dp(1)))
                     }
@@ -1209,19 +1452,26 @@ class SettingsActivity : Activity() {
             setTextColor(
                 when {
                     danger -> this@SettingsActivity.danger
-                    filled -> onAccent
-                    else -> accent
+                    filled -> onPrimary
+                    else -> onSecondaryContainer
                 },
             )
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = rippleMasked(
-                when {
-                    danger -> rounded(dangerSoft, radiusControl)
-                    filled -> gradient(radiusControl)
-                    else -> rounded(soft, radiusControl)
-                },
-                radiusControl,
-            )
+            val bg = when {
+                danger -> rounded(dangerSoft, radiusFull)
+                filled -> rounded(primary, radiusFull)
+                else -> rounded(secondaryContainer, radiusFull)
+            }
+            background = rippleMasked(bg, radiusFull)
+            // tombol M3 Expressive bermorf dari pil ke kotak membulat 12 saat ditekan
+            setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> morphRadius(bg, radiusFull, radius12)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        morphRadius(bg, radius12, radiusFull)
+                }
+                false
+            }
             setOnClickListener { onClick() }
         }
 
@@ -1229,8 +1479,11 @@ class SettingsActivity : Activity() {
         val sw = Switch(this).apply {
             contentDescription = title
             isChecked = value
-            thumbTintList = states(Color.WHITE, Color.WHITE)
-            trackTintList = states(accent, trackOff)
+            // ukuran switch M3 52x32, target sentuh barisnya tetap >= 48dp
+            switchMinWidth = dp(52)
+            minimumHeight = dp(48)
+            thumbTintList = states(onPrimary, sub)
+            trackTintList = states(primary, trackOff)
             setOnCheckedChangeListener { _, checked -> onChange(checked) }
         }
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1305,16 +1558,27 @@ class SettingsActivity : Activity() {
         var selected = current
         val views = ArrayList<Pair<TextView, String>>()
 
-        fun refresh() {
+        val chipBgs = HashMap<TextView, GradientDrawable>()
+        fun refresh(animate: Boolean = false) {
             for ((tv, id) in views) {
                 val on = id == selected
                 tv.isSelected = on
-                tv.setTextColor(if (on) onAccent else ink)
+                tv.setTextColor(if (on) onPrimary else ink)
                 tv.setTypeface(if (on) AppFont.bold(this) else AppFont.get(this), Typeface.NORMAL)
-                tv.background = rippleMasked(
-                    if (on) gradient(radiusChip) else rounded(bgColor, radiusChip, hair),
-                    radiusChip,
-                )
+                val targetRadius = if (on) radiusFull else radius12
+                val existing = chipBgs[tv]
+                if (existing == null) {
+                    chipBgs[tv] = morphBackground(
+                        tv, if (on) primary else surfaceContainerHigh, targetRadius,
+                    )
+                } else {
+                    existing.setColor(if (on) primary else surfaceContainerHigh)
+                    if (animate) {
+                        morphRadius(existing, if (on) radius12 else radiusFull, targetRadius)
+                    } else {
+                        existing.cornerRadius = dpF(targetRadius)
+                    }
+                }
             }
         }
 
@@ -1327,9 +1591,11 @@ class SettingsActivity : Activity() {
                 contentDescription = "$title: $text"
                 setPadding(dp(16), dp(10), dp(16), dp(10))
                 setOnClickListener {
-                    selected = id
-                    refresh()
-                    onSelect(id)
+                    if (selected != id) {
+                        selected = id
+                        refresh(animate = true)
+                        onSelect(id)
+                    }
                 }
             }
             views.add(tv to id)
@@ -2052,6 +2318,390 @@ class SettingsActivity : Activity() {
             .show().also { styleDialog(it) }
     }
 
+
+    // ------------------------------------------------------------ panel Galeri
+
+    /**
+     * Empat halaman panel Galeri. Tahap 1: foto pilihan pengguna + favorit.
+     * Pengelompokan wajah dan album adalah tahap berikutnya, jadi tabnya
+     * menampilkan keadaan kosong yang jujur, bukan hasil pura-pura.
+     */
+    private fun buildGalleryPages() {
+        // ---- Foto
+        startPage()
+        tabHeader(
+            "Galeri",
+            "Foto pilihanmu, tersimpan lokal dan siap dikelompokkan per wajah di tahap berikutnya.",
+            chip = "✿  Offline · tanpa izin galeri",
+        )
+        section("Foto pilihanmu", Icon.IMAGE, desc = "Hanya foto yang kamu pilih sendiri yang masuk ke sini.")
+        note(
+            "Ketuk tombol + atau \"Pilih foto\" untuk memilih lewat pemilih foto sistem — " +
+                "aplikasi tidak meminta izin galeri atau internet, dan file aslinya tidak disalin. " +
+                "Ketuk foto untuk melihat lebih besar; tahan lama untuk menandai favorit atau " +
+                "menghapusnya dari galeri aplikasi (file aslinya tidak ikut terhapus).",
+        )
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val filterChips = ArrayList<Pair<TextView, Boolean>>()
+        fun refreshFilterChips(animate: Boolean) {
+            for ((tv, favOnly) in filterChips) {
+                val on = galleryFilterFav == favOnly
+                tv.isSelected = on
+                tv.setTextColor(if (on) onPrimary else ink)
+                val targetRadius = if (on) radiusFull else radius12
+                val existing = tv.tag as? GradientDrawable
+                if (existing == null) {
+                    tv.tag = morphBackground(tv, if (on) primary else surfaceContainerHigh, targetRadius)
+                } else {
+                    existing.setColor(if (on) primary else surfaceContainerHigh)
+                    if (animate) {
+                        morphRadius(existing, if (on) radius12 else radiusFull, targetRadius)
+                    } else {
+                        existing.cornerRadius = dpF(targetRadius)
+                    }
+                }
+            }
+        }
+        for ((favOnly, text) in listOf(false to "Semua", true to "Favorit")) {
+            val chip = label(text, 14f, ink, true).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(48)
+                contentDescription = "Filter foto: $text"
+                setPadding(dp(20), dp(10), dp(20), dp(10))
+                setOnClickListener {
+                    if (galleryFilterFav != favOnly) {
+                        galleryFilterFav = favOnly
+                        refreshFilterChips(animate = true)
+                        refreshGallery()
+                    }
+                }
+            }
+            filterChips.add(chip to favOnly)
+            filterRow.addView(
+                chip,
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { if (favOnly) leftMargin = dp(8) },
+            )
+        }
+        refreshFilterChips(animate = false)
+        target.addView(filterRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        photoGrid = grid
+        target.addView(grid, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        target.addView(
+            pill("Pilih foto", true) { pickGalleryPhotos() },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14); bottomMargin = dp(6) },
+        )
+
+        // ---- Wajah
+        startPage()
+        tabHeader("Wajah", "Foto terkelompok per orang, seperti galeri pintar — tahap berikutnya.")
+        section("Pengelompokan wajah", Icon.FACE, desc = "Belum aktif di tahap ini, supaya tidak ada hasil asal tebak.")
+        val count = label("", 15f, ink, true).apply {
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(primaryContainer, radius20)
+            setTextColor(onPrimaryContainer)
+        }
+        faceCountLabel = count
+        target.addView(count, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        target.addView(
+            emptyState(
+                Icon.FACE, "Kelompok wajah menyusul",
+                "Di tahap berikutnya, foto pilihanmu dipindai wajahnya langsung di perangkat " +
+                    "(tetap offline, tanpa izin internet), lalu dikelompokkan per orang dan " +
+                    "bisa kamu koreksi manual. Sekarang kumpulkan dulu fotonya di tab Foto.",
+            ),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12); bottomMargin = dp(6) },
+        )
+
+        // ---- Album
+        startPage()
+        tabHeader("Album", "Koleksi foto berdasarkan tema atau acara — menyusul setelah wajah.")
+        section("Album", Icon.ALBUM, desc = "Belum ada album di tahap ini.")
+        target.addView(
+            emptyState(
+                Icon.ALBUM, "Album menyusul",
+                "Nanti kamu bisa membuat album sendiri dari foto pilihanmu, misalnya " +
+                    "\"Keluarga\" atau \"Cosplay\". Untuk sekarang, tandai foto penting " +
+                    "sebagai favorit supaya mudah ditemukan di tab Favorit.",
+            ),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10); bottomMargin = dp(6) },
+        )
+
+        // ---- Favorit
+        startPage()
+        tabHeader("Favorit", "Foto yang kamu tandai hati, terkumpul di satu tempat.")
+        section("Foto favorit", Icon.HEART, desc = "Tahan lama foto di tab Foto untuk menandai atau melepas favorit.")
+        val fav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        favGrid = fav
+        target.addView(fav, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+    }
+
+    /** Gambar ulang grid Foto/Favorit dan hitungan siap pindai dari penyimpanan lokal. */
+    private fun refreshGallery() {
+        if (!::galleryStore.isInitialized) return
+        val photos = galleryStore.load()
+        faceCountLabel?.text = if (photos.isEmpty()) {
+            "Belum ada foto dipilih. Pilih foto di tab Foto supaya siap dipindai nanti."
+        } else {
+            "${photos.size} foto sudah dipilih dan siap dipindai wajahnya di tahap berikutnya."
+        }
+        photoGrid?.let { grid ->
+            grid.removeAllViews()
+            val shown = if (galleryFilterFav) photos.filter { it.favorite } else photos
+            if (shown.isEmpty()) {
+                grid.addView(
+                    emptyState(
+                        Icon.IMAGE,
+                        if (galleryFilterFav) "Belum ada favorit di sini" else "Galeri masih kosong",
+                        if (galleryFilterFav) {
+                            "Tahan lama sebuah foto lalu pilih \"Tandai favorit\"."
+                        } else {
+                            "Ketuk tombol + untuk memilih foto pertamamu lewat pemilih foto sistem."
+                        },
+                    ),
+                    LinearLayout.LayoutParams(MATCH, WRAP),
+                )
+            } else {
+                fillPhotoGrid(grid, shown)
+            }
+            AppFont.apply(grid)
+        }
+        favGrid?.let { grid ->
+            grid.removeAllViews()
+            val favs = photos.filter { it.favorite }
+            if (favs.isEmpty()) {
+                grid.addView(
+                    emptyState(
+                        Icon.HEART, "Belum ada foto favorit",
+                        "Tahan lama foto di tab Foto, lalu pilih \"Tandai favorit\".",
+                    ),
+                    LinearLayout.LayoutParams(MATCH, WRAP),
+                )
+            } else {
+                fillPhotoGrid(grid, favs)
+            }
+            AppFont.apply(grid)
+        }
+    }
+
+    private fun fillPhotoGrid(grid: LinearLayout, photos: List<GalleryPhoto>) {
+        var row: LinearLayout? = null
+        photos.forEachIndexed { i, photo ->
+            if (i % 3 == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(
+                    row,
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { if (i > 0) topMargin = dp(8) },
+                )
+            }
+            row?.addView(
+                photoTile(photo),
+                LinearLayout.LayoutParams(0, dp(108), 1f).apply {
+                    if (i % 3 > 0) leftMargin = dp(8)
+                },
+            )
+        }
+        // genapkan baris terakhir supaya ubin tidak melebar sendiri
+        val rest = photos.size % 3
+        if (rest != 0) {
+            repeat(3 - rest) {
+                row?.addView(
+                    View(this),
+                    LinearLayout.LayoutParams(0, dp(108), 1f).apply { leftMargin = dp(8) },
+                )
+            }
+        }
+    }
+
+    private fun photoTile(photo: GalleryPhoto): FrameLayout {
+        val tile = FrameLayout(this).apply {
+            background = rounded(surfaceContainerHigh, radius20)
+            roundedOutline(radius20)
+            contentDescription = if (photo.favorite) "Foto favorit" else "Foto"
+            setOnClickListener { showPhoto(photo) }
+            setOnLongClickListener {
+                photoActions(photo)
+                true
+            }
+        }
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = null
+        }
+        tile.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+        val placeholder = IconView(this, Icon.IMAGE).apply {
+            tint = sub
+            iconSizeDp = 26f
+        }
+        tile.addView(placeholder, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+        if (photo.favorite) {
+            val badge = FrameLayout(this).apply { background = rounded(primary, radiusFull) }
+            badge.addView(
+                IconView(this, Icon.HEART).apply {
+                    tint = onPrimary
+                    iconSizeDp = 15f
+                    filled = true
+                },
+                FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER),
+            )
+            tile.addView(
+                badge,
+                FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM or Gravity.END).apply {
+                    rightMargin = dp(8)
+                    bottomMargin = dp(8)
+                },
+            )
+        }
+        loadThumb(photo.uri, img, placeholder)
+        return tile
+    }
+
+    /** Muat thumbnail tersampel di thread latar; cache kecil supaya gulir tetap ringan. */
+    private fun loadThumb(uriString: String, img: ImageView, placeholder: View) {
+        img.tag = uriString
+        val cached = thumbCache[uriString]
+        if (cached != null) {
+            img.setImageBitmap(cached)
+            placeholder.visibility = View.GONE
+            return
+        }
+        Thread {
+            val bmp = decodeGalleryBitmap(this, Uri.parse(uriString), 384)
+            runOnUiThread {
+                if (bmp != null) {
+                    if (thumbCache.size > 60) thumbCache.clear()
+                    thumbCache[uriString] = bmp
+                    if (img.tag == uriString) {
+                        img.setImageBitmap(bmp)
+                        placeholder.visibility = View.GONE
+                    }
+                }
+                // gagal decode: placeholder ikon tetap tampil, ubin tidak rusak
+            }
+        }.start()
+    }
+
+    /** Tampilan foto lebih besar + aksi favorit/hapus. */
+    private fun showPhoto(photo: GalleryPhoto) {
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "Foto ukuran besar"
+            setBackgroundColor(surfaceContainerHigh)
+        }
+        val holder = FrameLayout(this).apply {
+            setPadding(dp(16), dp(16), dp(16), 0)
+            addView(img, FrameLayout.LayoutParams(MATCH, dp(340)))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setView(holder)
+            .setPositiveButton(if (photo.favorite) "Lepas favorit" else "Tandai favorit") { _, _ ->
+                galleryStore.setFavorite(photo.uri, !photo.favorite)
+                refreshGallery()
+                toast(if (photo.favorite) "Favorit dilepas" else "Ditandai favorit")
+            }
+            .setNeutralButton("Hapus dari galeri") { _, _ -> confirmRemovePhoto(photo) }
+            .setNegativeButton("Tutup", null)
+            .show()
+        styleDialog(dialog)
+        Thread {
+            val bmp = decodeGalleryBitmap(this, Uri.parse(photo.uri), 1280)
+            runOnUiThread {
+                if (bmp != null) img.setImageBitmap(bmp)
+                else toast("Foto tidak bisa dibuka lagi")
+            }
+        }.start()
+    }
+
+    private fun photoActions(photo: GalleryPhoto) {
+        val options = arrayOf(
+            if (photo.favorite) "Lepas favorit" else "Tandai favorit",
+            "Hapus dari galeri aplikasi",
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Foto ini")
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    galleryStore.setFavorite(photo.uri, !photo.favorite)
+                    refreshGallery()
+                    toast(if (photo.favorite) "Favorit dilepas" else "Ditandai favorit")
+                } else {
+                    confirmRemovePhoto(photo)
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    private fun confirmRemovePhoto(photo: GalleryPhoto) {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Hapus dari galeri aplikasi?")
+            .setMessage(
+                "Foto hanya dilepas dari daftar di aplikasi ini. " +
+                    "File aslinya di perangkat tidak ikut terhapus.",
+            )
+            .setPositiveButton("Hapus dari galeri") { _, _ ->
+                galleryStore.remove(photo.uri)
+                thumbCache.remove(photo.uri)
+                refreshGallery()
+                toast("Foto dilepas dari galeri")
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    /** Pilih foto lewat pemilih dokumen sistem; tanpa izin galeri/internet baru. */
+    private fun pickGalleryPhotos() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+        try {
+            startActivityForResult(intent, pickGalleryCode)
+        } catch (e: Exception) {
+            toast("Tidak ada aplikasi pemilih foto")
+        }
+    }
+
+    private fun onGalleryPicked(data: Intent?) {
+        val uris = ArrayList<Uri>()
+        val clip = data?.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i).uri?.let { uris.add(it) }
+            }
+        }
+        data?.data?.let { if (it !in uris) uris.add(it) }
+        if (uris.isEmpty()) return
+        for (uri in uris) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (e: Exception) {
+                // sebagian penyedia tidak memberi izin persisten; foto tetap dicatat,
+                // thumbnail akan jadi placeholder bila aksesnya hilang nanti
+            }
+        }
+        val added = galleryStore.add(uris)
+        refreshGallery()
+        selectTab(pageOffset(Panel.GALERI))
+        toast(
+            when {
+                added == 0 -> "Foto itu sudah ada di galeri"
+                added == 1 -> "1 foto ditambahkan ke galeri"
+                else -> "$added foto ditambahkan ke galeri"
+            },
+        )
+    }
+
     // ------------------------------------------------------- background image
 
     private fun pickImage() {
@@ -2114,6 +2764,10 @@ class SettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
+        if (requestCode == pickGalleryCode) {
+            onGalleryPicked(data)
+            return
+        }
         val uri = data?.data ?: return
         when (requestCode) {
             pickImageCode -> saveBackground(uri)

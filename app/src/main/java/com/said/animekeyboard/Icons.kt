@@ -14,6 +14,7 @@ enum class Icon {
     SHIFT, CAPS, BACKSPACE, ENTER, SEARCH, SEND, GO, NEXT, DONE,
     KAOMOJI, EMOJI, CHAT, CLIPBOARD, SPARKLE, GEAR, SPACE, PIN, LOCK, ONE_HAND, ARROW_L, ARROW_R, EXPAND, GLOBE, HOME, PALETTE, KEYBOARD, TEXT, MORE,
     SELECT_ALL, COPY, CUT, PASTE, DELETE_WORD,
+    IMAGE, FACE, ALBUM, HEART,
 }
 
 /**
@@ -332,6 +333,48 @@ object Icons {
 
         m[Icon.SPACE] = listOf(
             shape { moveTo(4f, 10f); lineTo(4f, 15f); lineTo(20f, 15f); lineTo(20f, 10f) },
+        )
+
+        // ---- ikon panel Galeri (gaya sama: garis membulat grid 24) ----
+
+        // foto: bingkai membulat, matahari, dan pegunungan
+        m[Icon.IMAGE] = listOf(
+            shape { addRoundRect(3.5f, 5f, 20.5f, 19f, 3.5f, 3.5f, Path.Direction.CW) },
+            shape(true) { addCircle(8.6f, 9.6f, 1.5f, Path.Direction.CW) },
+            shape {
+                moveTo(4.5f, 17.5f); lineTo(9.5f, 12.5f); lineTo(13f, 15.5f)
+                lineTo(15.8f, 12.8f); lineTo(19.5f, 17.5f)
+            },
+        )
+
+        // wajah: lingkaran, dua mata, senyum — untuk tab Wajah
+        m[Icon.FACE] = listOf(
+            shape { addCircle(12f, 12f, 8.6f, Path.Direction.CW) },
+            shape(true) { addCircle(8.8f, 10.2f, 1.15f, Path.Direction.CW) },
+            shape(true) { addCircle(15.2f, 10.2f, 1.15f, Path.Direction.CW) },
+            shape { moveTo(8.2f, 14.2f); quadTo(12f, 17.6f, 15.8f, 14.2f) },
+        )
+
+        // album: dua kartu foto bertumpuk miring
+        m[Icon.ALBUM] = listOf(
+            shape { addRoundRect(7.5f, 3.5f, 20f, 16f, 3f, 3f, Path.Direction.CW) },
+            shape { addRoundRect(4f, 8f, 16.5f, 20.5f, 3f, 3f, Path.Direction.CW) },
+            shape(true) { addCircle(8.6f, 12.4f, 1.2f, Path.Direction.CW) },
+            shape { moveTo(5.2f, 18.8f); lineTo(9.6f, 14.8f); lineTo(12.2f, 17f); lineTo(14f, 15.4f); lineTo(15.6f, 18.8f) },
+        )
+
+        // hati favorit
+        m[Icon.HEART] = listOf(
+            shape {
+                moveTo(12f, 20f)
+                cubicTo(5f, 15.5f, 3.6f, 11.8f, 3.6f, 8.9f)
+                cubicTo(3.6f, 6.2f, 5.6f, 4.2f, 8.1f, 4.2f)
+                cubicTo(9.9f, 4.2f, 11.3f, 5.2f, 12f, 6.6f)
+                cubicTo(12.7f, 5.2f, 14.1f, 4.2f, 15.9f, 4.2f)
+                cubicTo(18.4f, 4.2f, 20.4f, 6.2f, 20.4f, 8.9f)
+                cubicTo(20.4f, 11.8f, 19f, 15.5f, 12f, 20f)
+                close()
+            },
         )
 
         return m
