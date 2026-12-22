@@ -19,28 +19,39 @@ data class GalleryPhoto(
 /**
  * Penyimpanan daftar foto panel Galeri.
  *
- * Hanya URI dokumen yang dipilih sendiri oleh pengguna lewat pemilih foto
- * sistem yang disimpan, di SharedPreferences lokal aplikasi. Tidak ada izin
- * galeri/internet: akses baca datang dari persistable URI permission yang
- * diberikan pemilih dokumen. Menghapus foto dari sini hanya menghapus
- * catatannya di aplikasi, bukan file aslinya.
+ * Foto pilihan manual disimpan sebagai URI dokumen dari pemilih foto sistem
+ * (persistable URI permission). Foto galeri perangkat dibaca langsung dari
+ * MediaStore bila izin galeri diberikan; yang disimpan lokal hanya tanda
+ * favorit dan daftar foto yang disembunyikan dari galeri aplikasi.
+ * Menghapus/menyembunyikan foto di sini tidak pernah menghapus file aslinya.
  */
 class GalleryStore(ctx: Context) {
 
     private val sp = ctx.getSharedPreferences("anime_kb_gallery", Context.MODE_PRIVATE)
 
-    fun load(): List<GalleryPhoto> = try {
-        val a = JSONArray(sp.getString(KEY, "[]") ?: "[]")
-        List(a.length()) { i ->
-            val o = a.getJSONObject(i)
-            GalleryPhoto(
-                uri = o.getString("uri"),
-                favorite = o.optBoolean("fav", false),
-                addedAt = o.optLong("at", 0L),
-            )
-        }.filter { it.uri.isNotEmpty() }
-    } catch (e: Exception) {
-        emptyList()
+    // cache sederhana: galeri perangkat bisa ribuan foto, jangan parse ulang
+    // JSON / baca set favorit untuk setiap foto saat menggambar grid
+    private var loadCache: List<GalleryPhoto>? = null
+    private var favCache: Set<String>? = null
+    private var hiddenCache: Set<String>? = null
+
+    fun load(): List<GalleryPhoto> {
+        loadCache?.let { return it }
+        val loaded = try {
+            val a = JSONArray(sp.getString(KEY, "[]") ?: "[]")
+            List(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                GalleryPhoto(
+                    uri = o.getString("uri"),
+                    favorite = o.optBoolean("fav", false),
+                    addedAt = o.optLong("at", 0L),
+                )
+            }.filter { it.uri.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        loadCache = loaded
+        return loaded
     }
 
     private fun save(photos: List<GalleryPhoto>) {
@@ -54,6 +65,7 @@ class GalleryStore(ctx: Context) {
             )
         }
         sp.edit().putString(KEY, a.toString()).apply()
+        loadCache = photos
     }
 
     /** Tambahkan URI baru (yang sudah ada dilewati). Mengembalikan jumlah yang benar-benar baru. */
@@ -76,14 +88,47 @@ class GalleryStore(ctx: Context) {
 
     fun setFavorite(uri: String, favorite: Boolean) {
         save(load().map { if (it.uri == uri) it.copy(favorite = favorite) else it })
+        val favs = favoriteUris().toMutableSet()
+        if (favorite) favs.add(uri) else favs.remove(uri)
+        sp.edit().putStringSet(KEY_FAVS, favs).apply()
+        favCache = favs
+    }
+
+    /** Favorit untuk foto apa pun (pilihan manual maupun MediaStore). */
+    fun isFavorite(uri: String): Boolean =
+        uri in favoriteUris() || load().any { it.uri == uri && it.favorite }
+
+    fun favoriteUris(): Set<String> {
+        favCache?.let { return it }
+        val loaded = sp.getStringSet(KEY_FAVS, emptySet()) ?: emptySet()
+        favCache = loaded
+        return loaded
+    }
+
+    /** Foto MediaStore yang disembunyikan dari galeri aplikasi (file tetap ada). */
+    fun isHidden(uri: String): Boolean {
+        hiddenCache?.let { return uri in it }
+        val loaded = sp.getStringSet(KEY_HIDDEN, emptySet()) ?: emptySet()
+        hiddenCache = loaded
+        return uri in loaded
+    }
+
+    fun setHidden(uri: String, hidden: Boolean) {
+        val set = (sp.getStringSet(KEY_HIDDEN, emptySet()) ?: emptySet()).toMutableSet()
+        if (hidden) set.add(uri) else set.remove(uri)
+        sp.edit().putStringSet(KEY_HIDDEN, set).apply()
+        hiddenCache = set
     }
 
     fun remove(uri: String) {
         save(load().filter { it.uri != uri })
+        setFavorite(uri, false)
     }
 
     private companion object {
         const val KEY = "photos"
+        const val KEY_FAVS = "favorite_uris"
+        const val KEY_HIDDEN = "hidden_uris"
     }
 }
 

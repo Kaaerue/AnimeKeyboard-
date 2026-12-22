@@ -1,5 +1,6 @@
 package com.said.animekeyboard
 
+import android.Manifest
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
@@ -7,6 +8,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -25,6 +27,7 @@ import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -42,11 +45,14 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 
 class SettingsActivity : Activity() {
@@ -123,11 +129,35 @@ class SettingsActivity : Activity() {
 
     // galeri: penyimpanan lokal + wadah grid yang digambar ulang saat berubah
     private lateinit var galleryStore: GalleryStore
+    private lateinit var faceStore: FaceStore
     private var galleryFilterFav = false
     private var photoGrid: LinearLayout? = null
     private var favGrid: LinearLayout? = null
-    private var faceCountLabel: TextView? = null
+    private var albumGrid: LinearLayout? = null
+    private var peopleGrid: LinearLayout? = null
+    private var accessBox: LinearLayout? = null
+    private var faceSummary: TextView? = null
+    private var scanProgress: ProgressBar? = null
+    private var scanStatus: TextView? = null
+    private var scanButton: TextView? = null
+    private var cancelScanButton: TextView? = null
     private val thumbCache = HashMap<String, Bitmap>()
+    private val faceCropCache = HashMap<Long, Bitmap>()
+
+    // foto perangkat dari MediaStore (bila izin galeri diberikan)
+    private enum class GalleryAccess { NONE, PARTIAL, FULL }
+    private var devicePhotos: List<DevicePhoto> = emptyList()
+    private var devicePhotosLoaded = false
+    private var devicePhotosLoading = false
+    private var albumFilterId: String? = null
+    private var albumFilterName: String? = null
+    private var photoShowLimit = 120
+    private var galleryPermissionExplained = false
+    private val galleryPermissionCode = 2001
+
+    // pindai wajah: berjalan di thread latar, bisa dibatalkan
+    @Volatile private var scanCancelled = false
+    @Volatile private var scanning = false
 
     // token bentuk M3 Expressive: 12/16/20/28/32/48/full
     private val radiusBanner = 32f
@@ -254,6 +284,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         galleryStore = GalleryStore(this)
+        faceStore = FaceStore(this)
         previewSounds = KeySounds(this)
         initPalette()
         window.navigationBarColor = bgColor
@@ -566,6 +597,10 @@ class SettingsActivity : Activity() {
         section("Privasi", Icon.LOCK, collapsible = true, desc = "Tidak ada izin internet; datamu tetap di perangkat.")
         note(
             "Tidak ada izin internet, jadi tidak ada data yang keluar dari perangkat.\n\n" +
+                "Izin galeri (bila kamu berikan) hanya dipakai panel Galeri untuk membaca " +
+                "foto di perangkat dan mengelompokkannya per wajah, sepenuhnya offline. " +
+                "Data wajah disimpan lokal dan bisa dihapus dari tab Wajah; izinnya bisa " +
+                "dicabut kapan saja dari pengaturan sistem.\n\n" +
                 "Riwayat clipboard hanya di memori. Hanya item yang kamu sematkan yang disimpan di perangkat, " +
                 "sampai kamu melepasnya. Teks yang ditandai sensitif oleh aplikasi lain tidak ditangkap.\n\n" +
                 "Kamus pribadi disimpan lokal, tidak aktif di kolom password, email, URL, dan terminal, " +
@@ -578,7 +613,13 @@ class SettingsActivity : Activity() {
         } catch (e: Exception) {
             null
         }
-        note("Anime Keyboard" + if (!version.isNullOrEmpty()) " versi $version" else "")
+        note(
+            "Anime Keyboard" + (if (!version.isNullOrEmpty()) " versi $version" else "") +
+                "\nModel wajah: BlazeFace (Google MediaPipe) dan " +
+                "face-reidentification-retail-0095 (Intel Open Model Zoo), " +
+                "keduanya Apache License 2.0. Atribusi lengkap ada di berkas " +
+                "NOTICE pada kode sumber.",
+        )
         linkRow("Kode sumber", "github.com/Kaaerue/AnimeKeyboard-") {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Kaaerue/AnimeKeyboard-")))
@@ -614,10 +655,14 @@ class SettingsActivity : Activity() {
         refreshSwatches()
         refreshEditor()
         refreshPreview()
+        // izin galeri bisa berubah dari pengaturan sistem saat app di latar
+        devicePhotosLoaded = false
         refreshGallery()
+        if (currentPanel == Panel.GALERI) maybeExplainGalleryPermission()
     }
 
     override fun onDestroy() {
+        scanCancelled = true
         handler.removeCallbacksAndMessages(null)
         previewSounds.release()
         super.onDestroy()
@@ -1024,6 +1069,10 @@ class SettingsActivity : Activity() {
         refreshNavSelection()
         if (::fab.isInitialized) {
             fab.visibility = if (i == pageOffset(Panel.GALERI)) View.VISIBLE else View.GONE
+        }
+        if (panel == Panel.GALERI) {
+            refreshGallery()
+            maybeExplainGalleryPermission()
         }
         // transisi halaman: spring spasial ringan (naik + memudar), mati bila animasi sistem mati
         if (changed && pages[i].width > 0 && animatorScale() > 0f) {
@@ -2322,25 +2371,21 @@ class SettingsActivity : Activity() {
     // ------------------------------------------------------------ panel Galeri
 
     /**
-     * Empat halaman panel Galeri. Tahap 1: foto pilihan pengguna + favorit.
-     * Pengelompokan wajah dan album adalah tahap berikutnya, jadi tabnya
-     * menampilkan keadaan kosong yang jujur, bukan hasil pura-pura.
+     * Empat halaman panel Galeri: Foto (galeri perangkat + pilihan manual),
+     * Wajah (pengelompokan per orang), Album (folder MediaStore), Favorit.
      */
     private fun buildGalleryPages() {
         // ---- Foto
         startPage()
         tabHeader(
             "Galeri",
-            "Foto pilihanmu, tersimpan lokal dan siap dikelompokkan per wajah di tahap berikutnya.",
-            chip = "✿  Offline · tanpa izin galeri",
+            "Foto perangkatmu dan pilihan manual, dikelompokkan per wajah — semua offline.",
+            chip = "✿  Offline · tanpa izin internet",
         )
-        section("Foto pilihanmu", Icon.IMAGE, desc = "Hanya foto yang kamu pilih sendiri yang masuk ke sini.")
-        note(
-            "Ketuk tombol + atau \"Pilih foto\" untuk memilih lewat pemilih foto sistem — " +
-                "aplikasi tidak meminta izin galeri atau internet, dan file aslinya tidak disalin. " +
-                "Ketuk foto untuk melihat lebih besar; tahan lama untuk menandai favorit atau " +
-                "menghapusnya dari galeri aplikasi (file aslinya tidak ikut terhapus).",
-        )
+        section("Foto", Icon.IMAGE, desc = "Terbaru dulu. Ketuk untuk melihat besar, tahan lama untuk aksi.")
+        val access = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        accessBox = access
+        target.addView(access, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val filterChips = ArrayList<Pair<TextView, Boolean>>()
         fun refreshFilterChips(animate: Boolean) {
@@ -2371,6 +2416,7 @@ class SettingsActivity : Activity() {
                 setOnClickListener {
                     if (galleryFilterFav != favOnly) {
                         galleryFilterFav = favOnly
+                        photoShowLimit = 120
                         refreshFilterChips(animate = true)
                         refreshGallery()
                     }
@@ -2388,44 +2434,77 @@ class SettingsActivity : Activity() {
         photoGrid = grid
         target.addView(grid, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         target.addView(
-            pill("Pilih foto", true) { pickGalleryPhotos() },
+            pill("Pilih foto manual", false) { pickGalleryPhotos() },
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14); bottomMargin = dp(6) },
+        )
+        note(
+            "Izin galeri hanya dipakai membaca foto di perangkat ini untuk ditampilkan " +
+                "dan dikelompokkan per wajah secara offline. Tidak ada foto yang dikirim " +
+                "ke mana pun (aplikasi tidak punya izin internet), dan izinnya bisa " +
+                "dicabut kapan saja dari pengaturan sistem. Tanpa izin, kamu tetap bisa " +
+                "memilih foto manual lewat tombol di atas.",
         )
 
         // ---- Wajah
         startPage()
-        tabHeader("Wajah", "Foto terkelompok per orang, seperti galeri pintar — tahap berikutnya.")
-        section("Pengelompokan wajah", Icon.FACE, desc = "Belum aktif di tahap ini, supaya tidak ada hasil asal tebak.")
-        val count = label("", 15f, ink, true).apply {
+        tabHeader("Wajah", "Foto terkelompok per orang, dipindai langsung di perangkat.")
+        section("Pindai wajah", Icon.FACE, desc = "Orang yang sama dikelompokkan otomatis, bisa kamu koreksi.")
+        val summary = label("", 14f, onPrimaryContainer, true).apply {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = rounded(primaryContainer, radius20)
-            setTextColor(onPrimaryContainer)
         }
-        faceCountLabel = count
-        target.addView(count, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        faceSummary = summary
+        target.addView(summary, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
+            contentDescription = "Kemajuan pindai wajah"
+            progressTintList = ColorStateList.valueOf(primary)
+            progressBackgroundTintList = ColorStateList.valueOf(surfaceContainerHigh)
+        }
+        scanProgress = progress
+        target.addView(progress, LinearLayout.LayoutParams(MATCH, dp(8)).apply { topMargin = dp(12) })
+        val status = label("", 13f, sub, false).apply { visibility = View.GONE }
+        scanStatus = status
+        target.addView(status, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        val scanBtn = pill("Pindai wajah", true) { startFaceScan(full = false) }
+        scanButton = scanBtn
+        target.addView(scanBtn, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        val cancelBtn = pill("Batalkan pindai", false) { scanCancelled = true }.apply {
+            visibility = View.GONE
+        }
+        cancelScanButton = cancelBtn
+        target.addView(cancelBtn, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        note(
+            "Pindai berjalan bertahap dari foto terbaru dan hanya memproses foto baru " +
+                "atau yang berubah; hasil sebagian tetap tersimpan bila dibatalkan. " +
+                "Wajah diproses di perangkat ini saja — data wajah (kelompok + vektor " +
+                "wajah) disimpan lokal dan bisa dihapus di bawah. Akurasinya tidak " +
+                "setara Google Photos: foto miring, gelap, atau wajah terlalu kecil " +
+                "bisa meleset atau terlewat, jadi ada koreksi manual (beri nama, " +
+                "gabungkan, keluarkan wajah dari kelompok).",
+        )
+        section("Orang", Icon.FACE, desc = "Ketuk kelompok untuk melihat fotonya dan mengoreksinya.")
+        val people = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        peopleGrid = people
+        target.addView(people, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
         target.addView(
-            emptyState(
-                Icon.FACE, "Kelompok wajah menyusul",
-                "Di tahap berikutnya, foto pilihanmu dipindai wajahnya langsung di perangkat " +
-                    "(tetap offline, tanpa izin internet), lalu dikelompokkan per orang dan " +
-                    "bisa kamu koreksi manual. Sekarang kumpulkan dulu fotonya di tab Foto.",
-            ),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12); bottomMargin = dp(6) },
+            pill("Pindai ulang semua foto", false) { confirmFullRescan() },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16) },
+        )
+        target.addView(
+            pill("Hapus data wajah", false, danger = true) { confirmClearFaceData() },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(6) },
         )
 
         // ---- Album
         startPage()
-        tabHeader("Album", "Koleksi foto berdasarkan tema atau acara — menyusul setelah wajah.")
-        section("Album", Icon.ALBUM, desc = "Belum ada album di tahap ini.")
-        target.addView(
-            emptyState(
-                Icon.ALBUM, "Album menyusul",
-                "Nanti kamu bisa membuat album sendiri dari foto pilihanmu, misalnya " +
-                    "\"Keluarga\" atau \"Cosplay\". Untuk sekarang, tandai foto penting " +
-                    "sebagai favorit supaya mudah ditemukan di tab Favorit.",
-            ),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10); bottomMargin = dp(6) },
-        )
+        tabHeader("Album", "Folder foto di perangkatmu, dari MediaStore.")
+        section("Album perangkat", Icon.ALBUM, desc = "Ketuk album untuk melihat isinya di tab Foto.")
+        val albums = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        albumGrid = albums
+        target.addView(albums, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
 
         // ---- Favorit
         startPage()
@@ -2436,15 +2515,142 @@ class SettingsActivity : Activity() {
         target.addView(fav, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
     }
 
-    /** Gambar ulang grid Foto/Favorit dan hitungan siap pindai dari penyimpanan lokal. */
+    // ------------------------------------------------------- izin galeri
+
+    private fun galleryAccess(): GalleryAccess {
+        fun granted(permission: String) =
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+        return when {
+            Build.VERSION.SDK_INT >= 33 && granted(Manifest.permission.READ_MEDIA_IMAGES) ->
+                GalleryAccess.FULL
+            Build.VERSION.SDK_INT >= 34 &&
+                granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) ->
+                GalleryAccess.PARTIAL
+            Build.VERSION.SDK_INT < 33 &&
+                granted(Manifest.permission.READ_EXTERNAL_STORAGE) ->
+                GalleryAccess.FULL
+            else -> GalleryAccess.NONE
+        }
+    }
+
+    private fun galleryPermissionsToRequest(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        )
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    /**
+     * Jelaskan dulu sebelum dialog sistem, hanya saat panel Galeri dibuka
+     * dan akses belum ada. Sekali per sesi supaya tidak mengganggu; tombol
+     * di tab Foto tetap tersedia setelahnya.
+     */
+    private fun maybeExplainGalleryPermission() {
+        if (galleryPermissionExplained) return
+        if (!::galleryStore.isInitialized) return
+        if (galleryAccess() != GalleryAccess.NONE) return
+        galleryPermissionExplained = true
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Izinkan akses galeri?")
+            .setMessage(
+                "Supaya Galeri bisa menampilkan foto perangkatmu dan mengelompokkannya " +
+                    "per wajah, aplikasi perlu izin membaca foto.\n\n" +
+                    "Foto hanya dibaca dan diproses di perangkat ini, secara offline. " +
+                    "Tidak ada yang dikirim ke mana pun, dan izin bisa dicabut kapan " +
+                    "saja dari pengaturan sistem. Tanpa izin pun kamu tetap bisa " +
+                    "memilih foto manual.",
+            )
+            .setPositiveButton("Beri akses") { _, _ -> requestGalleryPermission() }
+            .setNegativeButton("Nanti saja", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    private fun requestGalleryPermission() {
+        ActivityCompat.requestPermissions(
+            this, galleryPermissionsToRequest(), galleryPermissionCode,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != galleryPermissionCode) return
+        devicePhotosLoaded = false
+        refreshGallery()
+        toast(
+            when (galleryAccess()) {
+                GalleryAccess.FULL -> "Akses galeri diberikan"
+                GalleryAccess.PARTIAL -> "Akses sebagian: hanya foto pilihanmu yang tampil"
+                GalleryAccess.NONE -> "Tanpa izin galeri, foto manual tetap bisa dipilih"
+            },
+        )
+    }
+
+    /** Muat daftar foto MediaStore di thread latar (sekali per perubahan izin). */
+    private fun ensureDevicePhotos() {
+        if (devicePhotosLoaded || devicePhotosLoading) return
+        if (galleryAccess() == GalleryAccess.NONE) {
+            devicePhotos = emptyList()
+            devicePhotosLoaded = true
+            return
+        }
+        devicePhotosLoading = true
+        Thread {
+            val photos = MediaGallery.queryPhotos(this)
+            runOnUiThread {
+                devicePhotos = photos
+                devicePhotosLoaded = true
+                devicePhotosLoading = false
+                refreshGallery()
+            }
+        }.start()
+    }
+
+    /**
+     * Semua foto yang tampil di Galeri: pilihan manual di depan, lalu foto
+     * perangkat terbaru dulu, tanpa duplikat dan tanpa yang disembunyikan.
+     */
+    private fun allGalleryPhotos(): List<GalleryPhoto> {
+        val manual = galleryStore.load()
+        val seen = HashSet<String>()
+        val out = ArrayList<GalleryPhoto>()
+        for (p in manual) {
+            if (galleryStore.isHidden(p.uri)) continue
+            if (seen.add(p.uri)) {
+                out.add(p.copy(favorite = galleryStore.isFavorite(p.uri)))
+            }
+        }
+        for (d in devicePhotos) {
+            if (galleryStore.isHidden(d.uri)) continue
+            if (albumFilterId != null && d.bucketId != albumFilterId) continue
+            if (seen.add(d.uri)) {
+                out.add(
+                    GalleryPhoto(
+                        uri = d.uri,
+                        favorite = galleryStore.isFavorite(d.uri),
+                        addedAt = d.dateModified,
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    private fun isManualPhoto(uri: String): Boolean =
+        galleryStore.load().any { it.uri == uri }
+
+    /** Gambar ulang seluruh panel Galeri dari keadaan terbaru. */
     private fun refreshGallery() {
         if (!::galleryStore.isInitialized) return
-        val photos = galleryStore.load()
-        faceCountLabel?.text = if (photos.isEmpty()) {
-            "Belum ada foto dipilih. Pilih foto di tab Foto supaya siap dipindai nanti."
-        } else {
-            "${photos.size} foto sudah dipilih dan siap dipindai wajahnya di tahap berikutnya."
-        }
+        ensureDevicePhotos()
+        renderAccessBox()
+        val photos = allGalleryPhotos()
         photoGrid?.let { grid ->
             grid.removeAllViews()
             val shown = if (galleryFilterFav) photos.filter { it.favorite } else photos
@@ -2452,17 +2658,34 @@ class SettingsActivity : Activity() {
                 grid.addView(
                     emptyState(
                         Icon.IMAGE,
-                        if (galleryFilterFav) "Belum ada favorit di sini" else "Galeri masih kosong",
-                        if (galleryFilterFav) {
-                            "Tahan lama sebuah foto lalu pilih \"Tandai favorit\"."
-                        } else {
-                            "Ketuk tombol + untuk memilih foto pertamamu lewat pemilih foto sistem."
+                        when {
+                            galleryFilterFav -> "Belum ada favorit di sini"
+                            albumFilterId != null -> "Album ini kosong di aplikasi"
+                            galleryAccess() == GalleryAccess.NONE -> "Galeri masih kosong"
+                            devicePhotosLoading -> "Memuat foto perangkat…"
+                            else -> "Tidak ada foto di perangkat"
+                        },
+                        when {
+                            galleryFilterFav -> "Tahan lama sebuah foto lalu pilih \"Tandai favorit\"."
+                            albumFilterId != null -> "Foto album ini mungkin disembunyikan dari galeri aplikasi."
+                            galleryAccess() == GalleryAccess.NONE ->
+                                "Beri akses galeri di atas, atau ketuk + untuk memilih foto manual."
+                            else -> "Foto yang kamu ambil nanti akan muncul di sini."
                         },
                     ),
                     LinearLayout.LayoutParams(MATCH, WRAP),
                 )
             } else {
-                fillPhotoGrid(grid, shown)
+                fillPhotoGrid(grid, shown.take(photoShowLimit))
+                if (shown.size > photoShowLimit) {
+                    grid.addView(
+                        pill("Muat lagi (${shown.size - photoShowLimit} foto lagi)", false) {
+                            photoShowLimit += 120
+                            refreshGallery()
+                        },
+                        LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) },
+                    )
+                }
             }
             AppFont.apply(grid)
         }
@@ -2478,10 +2701,660 @@ class SettingsActivity : Activity() {
                     LinearLayout.LayoutParams(MATCH, WRAP),
                 )
             } else {
-                fillPhotoGrid(grid, favs)
+                fillPhotoGrid(grid, favs.take(photoShowLimit))
             }
             AppFont.apply(grid)
         }
+        renderAlbums()
+        renderPeople()
+        updateFaceSummary()
+    }
+
+    /** Kotak status akses galeri + filter album aktif di tab Foto. */
+    private fun renderAccessBox() {
+        val box = accessBox ?: return
+        box.removeAllViews()
+        val access = galleryAccess()
+        val (text, button) = when (access) {
+            GalleryAccess.FULL ->
+                "${devicePhotos.size} foto di perangkat terbaca. Pindai wajah ada di tab Wajah." to null
+            GalleryAccess.PARTIAL ->
+                "Akses sebagian: hanya foto yang kamu izinkan yang tampil. " +
+                    "Ubah pilihan untuk menambah foto." to "Ubah pilihan foto"
+            GalleryAccess.NONE ->
+                "Aplikasi belum punya akses galeri. Beri akses supaya foto perangkat " +
+                    "tampil dan bisa dikelompokkan per wajah, atau pilih foto manual." to
+                    "Beri akses galeri"
+        }
+        box.addView(
+            label(text, 13.5f, onPrimaryContainer, false).apply {
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = rounded(primaryContainer, radius20)
+            },
+            LinearLayout.LayoutParams(MATCH, WRAP),
+        )
+        if (button != null) {
+            box.addView(
+                pill(button, true) { requestGalleryPermission() },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) },
+            )
+        }
+        if (albumFilterId != null) {
+            box.addView(
+                pill("Album: ${albumFilterName ?: ""} — ketuk untuk tampilkan semua", false) {
+                    albumFilterId = null
+                    albumFilterName = null
+                    photoShowLimit = 120
+                    refreshGallery()
+                },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) },
+            )
+        }
+        AppFont.apply(box)
+    }
+
+    private fun renderAlbums() {
+        val grid = albumGrid ?: return
+        grid.removeAllViews()
+        if (galleryAccess() == GalleryAccess.NONE) {
+            grid.addView(
+                emptyState(
+                    Icon.ALBUM, "Album butuh akses galeri",
+                    "Beri akses galeri di tab Foto supaya folder foto perangkatmu " +
+                        "muncul di sini. Foto pilihan manual tetap ada di tab Foto.",
+                ),
+                LinearLayout.LayoutParams(MATCH, WRAP),
+            )
+            AppFont.apply(grid)
+            return
+        }
+        val albums = MediaGallery.albums(devicePhotos)
+        if (albums.isEmpty()) {
+            grid.addView(
+                emptyState(
+                    Icon.ALBUM,
+                    if (devicePhotosLoading) "Memuat album…" else "Belum ada album",
+                    "Folder foto di perangkatmu akan muncul di sini.",
+                ),
+                LinearLayout.LayoutParams(MATCH, WRAP),
+            )
+            AppFont.apply(grid)
+            return
+        }
+        var row: LinearLayout? = null
+        albums.forEachIndexed { i, album ->
+            if (i % 2 == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(
+                    row,
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { if (i > 0) topMargin = dp(10) },
+                )
+            }
+            row?.addView(
+                albumTile(album),
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply {
+                    if (i % 2 > 0) leftMargin = dp(10)
+                },
+            )
+        }
+        if (albums.size % 2 != 0) {
+            row?.addView(View(this), LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(10) })
+        }
+        AppFont.apply(grid)
+    }
+
+    private fun albumTile(album: DeviceAlbum): LinearLayout {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(card, radius20, hair)
+            roundedOutline(radius20)
+            contentDescription = "Album ${album.name}, ${album.count} foto"
+            setOnClickListener {
+                albumFilterId = album.bucketId
+                albumFilterName = album.name
+                photoShowLimit = 120
+                refreshGallery()
+                selectTab(pageOffset(Panel.GALERI))
+            }
+        }
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = null
+            setBackgroundColor(surfaceContainerHigh)
+        }
+        tile.addView(img, LinearLayout.LayoutParams(MATCH, dp(104)))
+        loadThumb(album.coverUri, img, View(this))
+        tile.addView(
+            label(album.name, 15f, ink, true).apply {
+                setPadding(dp(14), dp(10), dp(14), 0)
+                maxLines = 1
+            },
+        )
+        tile.addView(
+            label("${album.count} foto", 13f, sub, false).apply {
+                setPadding(dp(14), dp(2), dp(14), dp(12))
+            },
+        )
+        return tile
+    }
+
+    // ---------------------------------------------------------- tab Wajah
+
+    private fun updateFaceSummary() {
+        val label = faceSummary ?: return
+        if (!::faceStore.isInitialized) return
+        val scanned = faceStore.scanned()
+        val faces = faceStore.faces()
+        val groups = faceStore.groups()
+        val total = allGalleryPhotos().size
+        label.text = when {
+            scanning -> "Sedang memindai wajah… hasil sebagian langsung tersimpan."
+            faces.isEmpty() && scanned.isEmpty() ->
+                "$total foto siap dipindai. Ketuk \"Pindai wajah\" untuk mengelompokkan per orang."
+            else -> {
+                val skipped = scanned.values.sumOf { it.skipped }
+                "${scanned.size} dari $total foto sudah dipindai · ${faces.size} wajah · " +
+                    "${groups.size} orang" +
+                    if (skipped > 0) " · $skipped wajah dilewati (kecil/miring)" else ""
+            }
+        }
+    }
+
+    private fun renderPeople() {
+        val grid = peopleGrid ?: return
+        grid.removeAllViews()
+        if (!::faceStore.isInitialized) return
+        val groups = faceStore.groups()
+            .sortedByDescending { faceStore.facesOfGroup(it.id).size }
+        if (groups.isEmpty()) {
+            grid.addView(
+                emptyState(
+                    Icon.FACE, "Belum ada kelompok orang",
+                    "Pindai wajah dulu; orang yang sama akan terkumpul di sini " +
+                        "dengan foto sampul wajahnya.",
+                ),
+                LinearLayout.LayoutParams(MATCH, WRAP),
+            )
+            AppFont.apply(grid)
+            return
+        }
+        var row: LinearLayout? = null
+        groups.forEachIndexed { i, group ->
+            if (i % 3 == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(
+                    row,
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { if (i > 0) topMargin = dp(14) },
+                )
+            }
+            row?.addView(
+                personTile(group),
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply {
+                    if (i % 3 > 0) leftMargin = dp(10)
+                },
+            )
+        }
+        val rest = groups.size % 3
+        if (rest != 0) {
+            repeat(3 - rest) {
+                row?.addView(View(this), LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(10) })
+            }
+        }
+        AppFont.apply(grid)
+    }
+
+    private fun personTile(group: PersonGroup): LinearLayout {
+        val faces = faceStore.facesOfGroup(group.id)
+        val name = group.name.ifEmpty { "Belum diberi nama" }
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            contentDescription = "$name, ${faces.size} wajah"
+            setOnClickListener { showPerson(group) }
+        }
+        val cover = FrameLayout(this).apply {
+            background = rounded(primaryContainer, radiusFull)
+            roundedOutline(radiusFull)
+        }
+        val img = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = null
+        }
+        cover.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+        val placeholder = IconView(this, Icon.FACE).apply {
+            tint = onPrimaryContainer
+            iconSizeDp = 30f
+        }
+        cover.addView(placeholder, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+        tile.addView(cover, LinearLayout.LayoutParams(dp(84), dp(84)))
+        faces.firstOrNull()?.let { loadFaceCrop(it, img, placeholder) }
+        tile.addView(
+            label(name, 14f, ink, true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(dp(4), dp(8), dp(4), 0)
+            },
+        )
+        tile.addView(
+            label("${faces.map { it.photoUri }.distinct().size} foto", 12.5f, sub, false).apply {
+                gravity = Gravity.CENTER
+            },
+        )
+        return tile
+    }
+
+    /** Crop wajah dari foto aslinya untuk sampul kelompok/ubin wajah. */
+    private fun loadFaceCrop(face: FaceRecord, img: ImageView, placeholder: View) {
+        img.tag = face.id
+        faceCropCache[face.id]?.let {
+            img.setImageBitmap(it)
+            placeholder.visibility = View.GONE
+            return
+        }
+        Thread {
+            val bmp = decodeGalleryBitmap(this, Uri.parse(face.photoUri), 640)
+            val crop = bmp?.let { src ->
+                val padX = (face.box[2] - face.box[0]) * 0.35f
+                val padY = (face.box[3] - face.box[1]) * 0.35f
+                val left = ((face.box[0] - padX) * src.width).toInt().coerceIn(0, src.width - 1)
+                val top = ((face.box[1] - padY) * src.height).toInt().coerceIn(0, src.height - 1)
+                val right = ((face.box[2] + padX) * src.width).toInt().coerceIn(left + 1, src.width)
+                val bottom = ((face.box[3] + padY) * src.height).toInt().coerceIn(top + 1, src.height)
+                try {
+                    Bitmap.createBitmap(src, left, top, right - left, bottom - top)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            runOnUiThread {
+                if (crop != null) {
+                    if (faceCropCache.size > 80) faceCropCache.clear()
+                    faceCropCache[face.id] = crop
+                    if (img.tag == face.id) {
+                        img.setImageBitmap(crop)
+                        placeholder.visibility = View.GONE
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun showPerson(group: PersonGroup) {
+        val faces = faceStore.facesOfGroup(group.id)
+        if (faces.isEmpty()) {
+            refreshGallery()
+            return
+        }
+        val name = group.name.ifEmpty { "Belum diberi nama" }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        content.addView(
+            label(
+                "${faces.size} wajah dari ${faces.map { it.photoUri }.distinct().size} foto. " +
+                    "Ketuk wajah untuk melihat fotonya; tahan lama untuk mengeluarkannya " +
+                    "dari kelompok ini.",
+                13.5f, sub, false,
+            ),
+        )
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var row: LinearLayout? = null
+        faces.forEachIndexed { i, face ->
+            if (i % 3 == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(
+                    row,
+                    LinearLayout.LayoutParams(MATCH, WRAP).apply { if (i > 0) topMargin = dp(8) },
+                )
+            }
+            val tile = FrameLayout(this).apply {
+                background = rounded(surfaceContainerHigh, radius20)
+                roundedOutline(radius20)
+                contentDescription = "Wajah $name"
+                setOnClickListener {
+                    showPhoto(
+                        GalleryPhoto(
+                            face.photoUri,
+                            galleryStore.isFavorite(face.photoUri),
+                            0L,
+                        ),
+                    )
+                }
+                setOnLongClickListener {
+                    confirmRemoveFaceFromGroup(face, group)
+                    true
+                }
+            }
+            val img = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = null
+            }
+            tile.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+            val placeholder = IconView(this, Icon.FACE).apply {
+                tint = sub
+                iconSizeDp = 24f
+            }
+            tile.addView(placeholder, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
+            loadFaceCrop(face, img, placeholder)
+            row?.addView(
+                tile,
+                LinearLayout.LayoutParams(0, dp(96), 1f).apply {
+                    if (i % 3 > 0) leftMargin = dp(8)
+                },
+            )
+        }
+        val rest = faces.size % 3
+        if (rest != 0) {
+            repeat(3 - rest) {
+                row?.addView(View(this), LinearLayout.LayoutParams(0, dp(96), 1f).apply { leftMargin = dp(8) })
+            }
+        }
+        val scroll = ScrollView(this).apply { addView(grid) }
+        content.addView(
+            scroll,
+            LinearLayout.LayoutParams(MATCH, dp(320)).apply { topMargin = dp(12) },
+        )
+        AppFont.apply(content)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(name)
+            .setView(content)
+            .setPositiveButton("Beri nama") { _, _ -> renamePerson(group) }
+            .setNeutralButton("Gabungkan…") { _, _ -> mergePerson(group) }
+            .setNegativeButton("Tutup", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    private fun renamePerson(group: PersonGroup) {
+        val field = inputField("Nama orang ini").apply {
+            setText(group.name)
+            setSelection(text.length)
+            contentDescription = "Nama orang"
+        }
+        val holder = LinearLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Beri nama")
+            .setView(holder)
+            .setPositiveButton("Simpan") { _, _ ->
+                faceStore.renameGroup(group.id, field.text.toString())
+                refreshGallery()
+                toast("Nama disimpan")
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    private fun mergePerson(group: PersonGroup) {
+        val others = faceStore.groups().filter { it.id != group.id }
+        if (others.isEmpty()) {
+            toast("Belum ada kelompok lain untuk digabung")
+            return
+        }
+        val labels = others.map { other ->
+            val n = faceStore.facesOfGroup(other.id).size
+            "${other.name.ifEmpty { "Belum diberi nama" }} ($n wajah)"
+        }.toTypedArray()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Gabungkan ke kelompok mana?")
+            .setItems(labels) { _, which ->
+                faceStore.mergeGroups(group.id, others[which].id)
+                refreshGallery()
+                toast("Kelompok digabungkan")
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    private fun confirmRemoveFaceFromGroup(face: FaceRecord, group: PersonGroup) {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Keluarkan wajah ini?")
+            .setMessage(
+                "Wajah ini dilepas dari kelompok \"${group.name.ifEmpty { "Belum diberi nama" }}\" " +
+                    "dan menjadi kelompok sendiri. Foto aslinya tidak berubah.",
+            )
+            .setPositiveButton("Keluarkan") { _, _ ->
+                faceStore.removeFaceFromGroup(face.id)
+                refreshGallery()
+                toast("Wajah dikeluarkan dari kelompok")
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    private fun confirmFullRescan() {
+        if (scanning) return
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Pindai ulang semua foto?")
+            .setMessage(
+                "Semua foto diproses lagi dari awal. Nama dan penggabungan kelompok " +
+                    "yang sudah kamu buat akan hilang dan diganti hasil pindai baru.",
+            )
+            .setPositiveButton("Pindai ulang") { _, _ -> startFaceScan(full = true) }
+            .setNegativeButton("Batal", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    private fun confirmClearFaceData() {
+        if (scanning) {
+            toast("Batalkan pindai dulu")
+            return
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Hapus data wajah?")
+            .setMessage(
+                "Kelompok orang, vektor wajah, dan catatan pindai dihapus dari " +
+                    "perangkat ini. Foto aslinya tidak ikut terhapus.",
+            )
+            .setPositiveButton("Hapus data wajah") { _, _ ->
+                faceStore.clearAll()
+                faceCropCache.clear()
+                refreshGallery()
+                toast("Data wajah dihapus")
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+        styleDialog(dialog)
+    }
+
+    // --------------------------------------------------------- pindai wajah
+
+    private class ScanItem(val uri: String, val sig: String)
+
+    /**
+     * Pindai wajah bertahap di thread latar: foto terbaru dulu, yang sudah
+     * dipindai dengan tanda tangan sama dilewati (kecuali [full]). Hasil
+     * disimpan berkala, jadi batal/gagal di tengah tidak menghilangkan
+     * hasil sebagian.
+     */
+    private fun startFaceScan(full: Boolean) {
+        if (scanning) return
+        val items = ArrayList<ScanItem>()
+        val seen = HashSet<String>()
+        for (d in devicePhotos) {
+            if (galleryStore.isHidden(d.uri)) continue
+            if (seen.add(d.uri)) items.add(ScanItem(d.uri, d.sig))
+        }
+        for (p in galleryStore.load()) {
+            if (galleryStore.isHidden(p.uri)) continue
+            if (seen.add(p.uri)) items.add(ScanItem(p.uri, "manual"))
+        }
+        if (items.isEmpty()) {
+            toast(
+                if (galleryAccess() == GalleryAccess.NONE) {
+                    "Beri akses galeri atau pilih foto manual dulu"
+                } else {
+                    "Belum ada foto untuk dipindai"
+                },
+            )
+            return
+        }
+        if (full) {
+            faceStore.clearAll()
+            faceCropCache.clear()
+        }
+        scanning = true
+        scanCancelled = false
+        updateScanUi(running = true, done = 0, total = items.size, text = "Menyiapkan model wajah…")
+        Thread {
+            var engine: FaceEngine? = null
+            var processed = 0
+            var skippedCached = 0
+            var facesFound = 0
+            var noFace = 0
+            var skippedFaces = 0
+            var failed = 0
+            try {
+                engine = FaceEngine(this)
+                val centroids = faceStore.centroids().toMutableList()
+                var sinceSave = 0
+                for ((index, item) in items.withIndex()) {
+                    if (scanCancelled) break
+                    if (!full && faceStore.scannedSig(item.uri) == item.sig) {
+                        skippedCached++
+                        continue
+                    }
+                    val bmp = decodeGalleryBitmap(this, Uri.parse(item.uri), 1024)
+                    if (bmp == null) {
+                        failed++
+                        faceStore.recordScan(
+                            ScannedPhoto(item.uri, item.sig, 0, 0), emptyList(),
+                        )
+                        continue
+                    }
+                    val detected = try {
+                        engine.detect(bmp)
+                    } catch (e: Exception) {
+                        failed++
+                        bmp.recycle()
+                        continue
+                    }
+                    if (detected.isEmpty()) noFace++
+                    val records = ArrayList<FaceRecord>()
+                    var skippedHere = 0
+                    for (face in detected) {
+                        if (engine.skipReason(bmp, face) != null) {
+                            skippedHere++
+                            continue
+                        }
+                        val embedding = try {
+                            engine.embed(bmp, face)
+                        } catch (e: Exception) {
+                            null
+                        }
+                        if (embedding == null) {
+                            skippedHere++
+                            continue
+                        }
+                        val best = FaceCluster.bestGroup(
+                            embedding, centroids.map { it.second },
+                        )
+                        val groupId = if (best >= 0) {
+                            centroids[best].first
+                        } else {
+                            faceStore.newGroup().id
+                        }
+                        records.add(
+                            FaceRecord(
+                                id = faceStore.nextFaceId() + records.size,
+                                photoUri = item.uri,
+                                box = face.box,
+                                embedding = embedding,
+                                groupId = groupId,
+                            ),
+                        )
+                        // centroid kelompok diperbarui supaya wajah berikutnya
+                        // di foto yang sama tidak membentuk kelompok ganda
+                        val members = faceStore.facesOfGroup(groupId)
+                            .map { it.embedding } + records
+                            .filter { it.groupId == groupId }
+                            .map { it.embedding }
+                        FaceCluster.centroid(members)?.let { centroid ->
+                            val at = centroids.indexOfFirst { it.first == groupId }
+                            if (at >= 0) centroids[at] = groupId to centroid
+                            else centroids.add(groupId to centroid)
+                        }
+                    }
+                    bmp.recycle()
+                    facesFound += records.size
+                    skippedFaces += skippedHere
+                    faceStore.recordScan(
+                        ScannedPhoto(item.uri, item.sig, records.size, skippedHere),
+                        records,
+                    )
+                    processed++
+                    sinceSave++
+                    if (sinceSave >= 10 || index == items.size - 1) {
+                        sinceSave = 0
+                        val doneNow = index + 1
+                        runOnUiThread {
+                            updateScanUi(
+                                running = true, done = doneNow, total = items.size,
+                                text = "Memindai $doneNow dari ${items.size} foto · " +
+                                    "$facesFound wajah ditemukan",
+                            )
+                            renderPeople()
+                            updateFaceSummary()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                failed++
+            } finally {
+                engine?.close()
+                scanning = false
+                val cancelled = scanCancelled
+                runOnUiThread {
+                    updateScanUi(
+                        running = false, done = items.size, total = items.size,
+                        text = when {
+                            cancelled ->
+                                "Pindai dibatalkan. $processed foto baru diproses, " +
+                                    "$facesFound wajah ditemukan; hasilnya tersimpan."
+                            processed == 0 && skippedCached > 0 ->
+                                "Semua foto sudah dipindai. Tidak ada yang baru."
+                            else ->
+                                "Selesai: $processed foto diproses, $facesFound wajah, " +
+                                    "$noFace foto tanpa wajah" +
+                                    (if (skippedFaces > 0) {
+                                        ", $skippedFaces wajah dilewati (kecil/miring)"
+                                    } else {
+                                        ""
+                                    }) +
+                                    (if (failed > 0) ", $failed foto gagal dibaca" else "") +
+                                    "."
+                        },
+                    )
+                    refreshGallery()
+                }
+            }
+        }.start()
+    }
+
+    private fun updateScanUi(running: Boolean, done: Int, total: Int, text: String) {
+        scanProgress?.apply {
+            visibility = if (running) View.VISIBLE else View.GONE
+            max = maxOf(1, total)
+            progress = done
+        }
+        scanStatus?.apply {
+            visibility = View.VISIBLE
+            this.text = text
+        }
+        scanButton?.apply {
+            isEnabled = !running
+            alpha = if (running) 0.5f else 1f
+            this.text = if (running) "Memindai…" else "Pindai wajah"
+        }
+        cancelScanButton?.visibility = if (running) View.VISIBLE else View.GONE
+        updateFaceSummary()
     }
 
     private fun fillPhotoGrid(grid: LinearLayout, photos: List<GalleryPhoto>) {
@@ -2600,7 +3473,9 @@ class SettingsActivity : Activity() {
                 refreshGallery()
                 toast(if (photo.favorite) "Favorit dilepas" else "Ditandai favorit")
             }
-            .setNeutralButton("Hapus dari galeri") { _, _ -> confirmRemovePhoto(photo) }
+            .setNeutralButton(
+                if (isManualPhoto(photo.uri)) "Hapus dari galeri" else "Sembunyikan",
+            ) { _, _ -> confirmRemovePhoto(photo) }
             .setNegativeButton("Tutup", null)
             .show()
         styleDialog(dialog)
@@ -2616,7 +3491,11 @@ class SettingsActivity : Activity() {
     private fun photoActions(photo: GalleryPhoto) {
         val options = arrayOf(
             if (photo.favorite) "Lepas favorit" else "Tandai favorit",
-            "Hapus dari galeri aplikasi",
+            if (isManualPhoto(photo.uri)) {
+                "Hapus dari galeri aplikasi"
+            } else {
+                "Sembunyikan dari galeri aplikasi"
+            },
         )
         val dialog = AlertDialog.Builder(this)
             .setTitle("Foto ini")
@@ -2635,24 +3514,30 @@ class SettingsActivity : Activity() {
     }
 
     private fun confirmRemovePhoto(photo: GalleryPhoto) {
+        val manual = isManualPhoto(photo.uri)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Hapus dari galeri aplikasi?")
-            .setMessage(
-                "Foto hanya dilepas dari daftar di aplikasi ini. " +
-                    "File aslinya di perangkat tidak ikut terhapus.",
+            .setTitle(
+                if (manual) "Hapus dari galeri aplikasi?" else "Sembunyikan foto ini?",
             )
-            .setPositiveButton("Hapus dari galeri") { _, _ ->
-                galleryStore.remove(photo.uri)
+            .setMessage(
+                "Foto hanya dilepas dari daftar di aplikasi ini, termasuk data " +
+                    "wajahnya. File aslinya di perangkat tidak ikut terhapus.",
+            )
+            .setPositiveButton(if (manual) "Hapus dari galeri" else "Sembunyikan") { _, _ ->
+                if (manual) galleryStore.remove(photo.uri)
+                else galleryStore.setHidden(photo.uri, true)
+                faceStore.removePhoto(photo.uri)
+                faceCropCache.clear()
                 thumbCache.remove(photo.uri)
                 refreshGallery()
-                toast("Foto dilepas dari galeri")
+                toast(if (manual) "Foto dilepas dari galeri" else "Foto disembunyikan")
             }
             .setNegativeButton("Batal", null)
             .show()
         styleDialog(dialog)
     }
 
-    /** Pilih foto lewat pemilih dokumen sistem; tanpa izin galeri/internet baru. */
+    /** Pilih foto manual lewat pemilih dokumen sistem (cadangan tanpa izin galeri). */
     private fun pickGalleryPhotos() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)

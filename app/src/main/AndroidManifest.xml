@@ -3,6 +3,15 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Izin galeri (disetujui Kaa): panel Galeri membaca foto perangkat
+         langsung dari MediaStore untuk ditampilkan dan dikelompokkan per
+         wajah, sepenuhnya offline. Tetap tanpa izin internet/kamera. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
