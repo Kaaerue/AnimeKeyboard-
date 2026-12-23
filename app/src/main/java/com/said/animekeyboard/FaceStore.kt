@@ -46,6 +46,11 @@ class FaceStore(ctx: Context) {
     private var facesCache: MutableList<FaceRecord>? = null
     private var scannedCache: MutableMap<String, ScannedPhoto>? = null
 
+    // Wajah yang dikeluarkan manual: faceId -> groupId asalnya. Gabung
+    // otomatis tidak boleh menyatukan kembali pasangan itu. Kunci baru,
+    // aditif: data versi lama tetap terbaca (kunci tidak ada = kosong).
+    private var manualOutCache: MutableMap<Long, Long>? = null
+
     @Synchronized
     fun groups(): List<PersonGroup> = loadGroups().toList()
 
@@ -75,6 +80,48 @@ class FaceStore(ctx: Context) {
         }
     }
 
+    /** Potret semua kelompok + embedding anggotanya, untuk clustering. */
+    @Synchronized
+    fun snapshots(): List<FaceCluster.GroupSnapshot> {
+        val byGroup = loadFaces().groupBy { it.groupId }
+        return loadGroups().map { g ->
+            FaceCluster.GroupSnapshot(
+                g.id, g.name,
+                byGroup[g.id].orEmpty().map { it.embedding },
+            )
+        }
+    }
+
+    /**
+     * Gabungkan otomatis kelompok yang kemungkinan besar orang sama
+     * (aturan di [FaceCluster.autoMergePlan]). Mengembalikan jumlah
+     * kelompok yang dilebur; 0 berarti tidak ada yang perlu digabung.
+     * Dua kelompok bernama berbeda dan pasangan yang pernah dipisahkan
+     * manual tidak digabung.
+     */
+    @Synchronized
+    fun autoMergeGroups(): Int {
+        val forbidden = HashSet<Pair<Long, Long>>()
+        val facesById = loadFaces().associateBy { it.id }
+        for ((faceId, formerGroupId) in loadManualOut()) {
+            val face = facesById[faceId] ?: continue
+            if (face.groupId != formerGroupId) {
+                forbidden.add(face.groupId to formerGroupId)
+            }
+        }
+        val plan = FaceCluster.autoMergePlan(snapshots(), forbidden)
+        if (plan.isEmpty()) return 0
+        val faces = loadFaces()
+        val groups = loadGroups()
+        for (step in plan) {
+            for (f in faces) if (f.groupId == step.fromId) f.groupId = step.intoId
+            groups.removeAll { it.id == step.fromId }
+        }
+        pruneEmptyGroups()
+        saveAll()
+        return plan.size
+    }
+
     /**
      * Catat hasil pindai satu foto: wajah lama foto itu diganti yang baru
      * (kelompok kosong yang ditinggalkan dibersihkan), lalu catatan pindai
@@ -83,8 +130,12 @@ class FaceStore(ctx: Context) {
     @Synchronized
     fun recordScan(photo: ScannedPhoto, newFaces: List<FaceRecord>) {
         val faces = loadFaces()
+        val removedIds = faces.filter { it.photoUri == photo.uri }.map { it.id }
         faces.removeAll { it.photoUri == photo.uri }
         faces.addAll(newFaces)
+        // Wajah hasil pindai ulang adalah catatan baru; tanda "dikeluarkan
+        // manual" wajah lama tidak bisa dipetakan ke wajah baru.
+        for (id in removedIds) loadManualOut().remove(id)
         loadScanned()[photo.uri] = photo
         pruneEmptyGroups()
         saveAll()
@@ -127,8 +178,12 @@ class FaceStore(ctx: Context) {
     fun removeFaceFromGroup(faceId: Long): Long? {
         val face = loadFaces().firstOrNull { it.id == faceId } ?: return null
         if (loadFaces().count { it.groupId == face.groupId } <= 1) return face.groupId
+        val formerGroupId = face.groupId
         val group = newGroup()
         face.groupId = group.id
+        // Ingat pemisahan manual ini: gabung otomatis tidak boleh
+        // menyatukan wajah ini kembali ke kelompok asalnya.
+        loadManualOut()[faceId] = formerGroupId
         saveAll()
         return group.id
     }
@@ -136,16 +191,21 @@ class FaceStore(ctx: Context) {
     /** Hapus semua wajah satu kelompok (foto dan catatan pindainya tetap). */
     @Synchronized
     fun deleteGroup(groupId: Long) {
+        val removedIds = loadFaces().filter { it.groupId == groupId }.map { it.id }
         loadFaces().removeAll { it.groupId == groupId }
         loadGroups().removeAll { it.id == groupId }
+        for (id in removedIds) loadManualOut().remove(id)
+        loadManualOut().entries.removeAll { it.value == groupId }
         saveAll()
     }
 
     /** Foto dilepas dari galeri aplikasi: data wajah + catatan pindainya ikut bersih. */
     @Synchronized
     fun removePhoto(uri: String) {
+        val removedIds = loadFaces().filter { it.photoUri == uri }.map { it.id }
         loadFaces().removeAll { it.photoUri == uri }
         loadScanned().remove(uri)
+        for (id in removedIds) loadManualOut().remove(id)
         pruneEmptyGroups()
         saveAll()
     }
@@ -156,6 +216,7 @@ class FaceStore(ctx: Context) {
         groupsCache = ArrayList()
         facesCache = ArrayList()
         scannedCache = HashMap()
+        manualOutCache = HashMap()
         sp.edit().clear().apply()
     }
 
@@ -229,6 +290,24 @@ class FaceStore(ctx: Context) {
         return out
     }
 
+    private fun loadManualOut(): MutableMap<Long, Long> {
+        manualOutCache?.let { return it }
+        val out = HashMap<Long, Long>()
+        try {
+            val o = JSONObject(sp.getString(KEY_MANUAL_OUT, "{}") ?: "{}")
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val faceId = k.toLongOrNull() ?: continue
+                out[faceId] = o.getLong(k)
+            }
+        } catch (e: Exception) {
+            out.clear()
+        }
+        manualOutCache = out
+        return out
+    }
+
     private fun saveAll() {
         val groups = JSONArray()
         for (g in loadGroups()) {
@@ -257,10 +336,15 @@ class FaceStore(ctx: Context) {
                     .put("skip", s.skipped),
             )
         }
+        val manualOut = JSONObject()
+        for ((faceId, groupId) in loadManualOut()) {
+            manualOut.put(faceId.toString(), groupId)
+        }
         sp.edit()
             .putString(KEY_GROUPS, groups.toString())
             .putString(KEY_FACES, faces.toString())
             .putString(KEY_SCANNED, scanned.toString())
+            .putString(KEY_MANUAL_OUT, manualOut.toString())
             .apply()
     }
 
@@ -280,5 +364,6 @@ class FaceStore(ctx: Context) {
         const val KEY_GROUPS = "groups"
         const val KEY_FACES = "faces"
         const val KEY_SCANNED = "scanned"
+        const val KEY_MANUAL_OUT = "manual_out"
     }
 }

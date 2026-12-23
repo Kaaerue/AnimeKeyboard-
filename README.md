@@ -17,6 +17,13 @@
 
 Dibuat untuk yang sering mengetik campuran Indonesia, Inggris, dan Jepang. Semua jalan offline, tanpa akun, tanpa iklan, dan tanpa library UI tambahan. Seluruh tampilannya digambar langsung dengan Canvas, jadi ringan.
 
+## Baru di 2.3.1
+
+- **Gabung otomatis kelompok wajah** — kelompok orang sama yang terpecah kini menyatu sendiri: pass gabung-otomatis berjalan di akhir setiap pindai wajah, dan tombol **Gabungkan otomatis** di tab Wajah menyatukan kelompok lama tanpa pindai ulang. Keputusannya memakai kemiripan centroid antarkelompok plus pasangan anggota terbaik, dengan rem supaya orang berbeda tidak ikut tercampur lewat rantai penggabungan
+- **Koreksi manual tetap dihormati** — dua kelompok yang sama-sama sudah diberi nama berbeda tidak pernah digabung otomatis, nama yang sudah ada dipertahankan, dan wajah yang pernah kamu keluarkan manual dari kelompok tidak disatukan kembali ke kelompok asalnya
+- **Penugasan wajah baru lebih pintar** — wajah yang sangat mirip salah satu anggota kelompok tidak lagi membentuk kelompok terpecah hanya karena rata-rata kelompoknya tertarik pose lain; ambang konservatifnya tidak diturunkan membabi buta
+- Jujur soal risiko: gabung otomatis tetap bisa salah menyatukan orang yang sangat mirip (mis. kembar); koreksi manual (keluarkan wajah, beri nama berbeda) tetap tersedia dan dihormati sesudahnya. Tanpa izin baru, data wajah lama tetap terbaca
+
 ## Baru di 2.3
 
 - **Pengelompokan wajah di panel Galeri** — tab Wajah kini memindai foto dan mengelompokkannya per orang, sepenuhnya offline di perangkat: deteksi wajah BlazeFace (Google MediaPipe) + vektor identitas Intel face-reidentification-retail-0095, keduanya Apache-2.0 (atribusi di berkas `NOTICE`; model diunduh dan diverifikasi SHA-256 saat build, lalu dibundel ke APK). Pindai bertahap dari foto terbaru dengan cache per foto, progress, dan tombol batal; hasil sebagian tetap tersimpan. Kelompok bisa diberi nama, digabungkan, dan wajah yang salah kelompok bisa dikeluarkan; data wajah bisa dihapus kapan saja dari tab Wajah

@@ -141,6 +141,7 @@ class SettingsActivity : Activity() {
     private var scanStatus: TextView? = null
     private var scanButton: TextView? = null
     private var cancelScanButton: TextView? = null
+    private var autoMergeButton: TextView? = null
     private val thumbCache = HashMap<String, Bitmap>()
     private val faceCropCache = HashMap<Long, Bitmap>()
 
@@ -2476,6 +2477,12 @@ class SettingsActivity : Activity() {
         }
         cancelScanButton = cancelBtn
         target.addView(cancelBtn, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        val autoMergeBtn = pill("Gabungkan otomatis", false) { runAutoMerge() }.apply {
+            contentDescription =
+                "Gabungkan otomatis kelompok orang yang sama yang terpecah"
+        }
+        autoMergeButton = autoMergeBtn
+        target.addView(autoMergeBtn, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         note(
             "Pindai berjalan bertahap dari foto terbaru dan hanya memproses foto baru " +
                 "atau yang berubah; hasil sebagian tetap tersimpan bila dibatalkan. " +
@@ -2483,7 +2490,10 @@ class SettingsActivity : Activity() {
                 "wajah) disimpan lokal dan bisa dihapus di bawah. Akurasinya tidak " +
                 "setara Google Photos: foto miring, gelap, atau wajah terlalu kecil " +
                 "bisa meleset atau terlewat, jadi ada koreksi manual (beri nama, " +
-                "gabungkan, keluarkan wajah dari kelompok).",
+                "gabungkan, keluarkan wajah dari kelompok). Kelompok orang sama yang " +
+                "terpecah digabungkan otomatis di akhir pindai, atau kapan saja lewat " +
+                "tombol \"Gabungkan otomatis\" tanpa pindai ulang; dua kelompok yang " +
+                "sudah sama-sama diberi nama berbeda tidak akan digabung otomatis.",
         )
         section("Orang", Icon.FACE, desc = "Ketuk kelompok untuk melihat fotonya dan mengoreksinya.")
         val people = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -3164,6 +3174,57 @@ class SettingsActivity : Activity() {
         styleDialog(dialog)
     }
 
+    /**
+     * Gabungkan otomatis kelompok orang sama yang terpecah, tanpa pindai
+     * ulang — untuk kelompok yang sudah ada dari versi sebelumnya. Jalan
+     * di thread latar karena perbandingan pasangan anggota bisa berat di
+     * galeri besar.
+     */
+    private fun runAutoMerge() {
+        if (scanning) {
+            toast("Tunggu pindai selesai dulu")
+            return
+        }
+        if (faceStore.groups().size < 2) {
+            toast("Belum ada kelompok yang bisa digabung")
+            return
+        }
+        autoMergeButton?.apply {
+            isEnabled = false
+            alpha = 0.5f
+            text = "Menggabungkan…"
+        }
+        Thread {
+            val merged = try {
+                faceStore.autoMergeGroups()
+            } catch (e: Exception) {
+                -1
+            }
+            runOnUiThread {
+                autoMergeButton?.apply {
+                    isEnabled = true
+                    alpha = 1f
+                    text = "Gabungkan otomatis"
+                }
+                val message = when {
+                    merged < 0 -> "Gabung otomatis gagal. Coba lagi."
+                    merged == 0 ->
+                        "Tidak ada kelompok yang perlu digabung. " +
+                            "Kelompok yang mirip sudah menyatu."
+                    else ->
+                        "$merged kelompok tergabung otomatis. " +
+                            "Sekarang ada ${faceStore.groups().size} orang."
+                }
+                scanStatus?.apply {
+                    visibility = View.VISIBLE
+                    text = message
+                }
+                toast(message)
+                refreshGallery()
+            }
+        }.start()
+    }
+
     // --------------------------------------------------------- pindai wajah
 
     private class ScanItem(val uri: String, val sig: String)
@@ -3211,9 +3272,17 @@ class SettingsActivity : Activity() {
             var noFace = 0
             var skippedFaces = 0
             var failed = 0
+            var mergedGroups = 0
             try {
                 engine = FaceEngine(this)
-                val centroids = faceStore.centroids().toMutableList()
+                // Anggota tiap kelompok untuk penugasan wajah baru (skor
+                // centroid + anggota terdekat, lihat FaceCluster).
+                val membersByGroup = LinkedHashMap<Long, MutableList<FloatArray>>()
+                val nameByGroup = HashMap<Long, String>()
+                for (snap in faceStore.snapshots()) {
+                    membersByGroup[snap.id] = snap.members.toMutableList()
+                    nameByGroup[snap.id] = snap.name
+                }
                 var sinceSave = 0
                 for ((index, item) in items.withIndex()) {
                     if (scanCancelled) break
@@ -3228,6 +3297,12 @@ class SettingsActivity : Activity() {
                             ScannedPhoto(item.uri, item.sig, 0, 0), emptyList(),
                         )
                         continue
+                    }
+                    // Foto ini akan diganti hasil pindai barunya: keluarkan
+                    // wajah lamanya dari peta anggota supaya tidak dihitung
+                    // dua kali saat penugasan.
+                    for (old in faceStore.faces().filter { it.photoUri == item.uri }) {
+                        membersByGroup[old.groupId]?.remove(old.embedding)
                     }
                     val detected = try {
                         engine.detect(bmp)
@@ -3253,13 +3328,21 @@ class SettingsActivity : Activity() {
                             skippedHere++
                             continue
                         }
-                        val best = FaceCluster.bestGroup(
-                            embedding, centroids.map { it.second },
-                        )
+                        val snapshots = membersByGroup.entries
+                            .filter { it.value.isNotEmpty() }
+                            .map { (id, members) ->
+                                FaceCluster.GroupSnapshot(
+                                    id, nameByGroup[id] ?: "", members,
+                                )
+                            }
+                        val best = FaceCluster.bestGroupForFace(embedding, snapshots)
                         val groupId = if (best >= 0) {
-                            centroids[best].first
+                            best
                         } else {
-                            faceStore.newGroup().id
+                            val created = faceStore.newGroup()
+                            membersByGroup[created.id] = ArrayList()
+                            nameByGroup[created.id] = created.name
+                            created.id
                         }
                         records.add(
                             FaceRecord(
@@ -3270,17 +3353,10 @@ class SettingsActivity : Activity() {
                                 groupId = groupId,
                             ),
                         )
-                        // centroid kelompok diperbarui supaya wajah berikutnya
-                        // di foto yang sama tidak membentuk kelompok ganda
-                        val members = faceStore.facesOfGroup(groupId)
-                            .map { it.embedding } + records
-                            .filter { it.groupId == groupId }
-                            .map { it.embedding }
-                        FaceCluster.centroid(members)?.let { centroid ->
-                            val at = centroids.indexOfFirst { it.first == groupId }
-                            if (at >= 0) centroids[at] = groupId to centroid
-                            else centroids.add(groupId to centroid)
-                        }
+                        // Anggota kelompok diperbarui supaya wajah berikutnya
+                        // di foto yang sama tidak membentuk kelompok ganda.
+                        membersByGroup.getOrPut(groupId) { ArrayList() }
+                            .add(embedding)
                     }
                     bmp.recycle()
                     facesFound += records.size
@@ -3309,17 +3385,31 @@ class SettingsActivity : Activity() {
                 failed++
             } finally {
                 engine?.close()
+                // Gabung-otomatis di akhir setiap pindai (termasuk yang
+                // dibatalkan, hasil sebagian tetap dirapikan).
+                mergedGroups = try {
+                    faceStore.autoMergeGroups()
+                } catch (e: Exception) {
+                    0
+                }
                 scanning = false
                 val cancelled = scanCancelled
+                val mergedNote = if (mergedGroups > 0) {
+                    " $mergedGroups kelompok orang sama tergabung otomatis."
+                } else {
+                    ""
+                }
                 runOnUiThread {
                     updateScanUi(
                         running = false, done = items.size, total = items.size,
                         text = when {
                             cancelled ->
                                 "Pindai dibatalkan. $processed foto baru diproses, " +
-                                    "$facesFound wajah ditemukan; hasilnya tersimpan."
+                                    "$facesFound wajah ditemukan; hasilnya tersimpan." +
+                                    mergedNote
                             processed == 0 && skippedCached > 0 ->
-                                "Semua foto sudah dipindai. Tidak ada yang baru."
+                                "Semua foto sudah dipindai. Tidak ada yang baru." +
+                                    mergedNote
                             else ->
                                 "Selesai: $processed foto diproses, $facesFound wajah, " +
                                     "$noFace foto tanpa wajah" +
@@ -3329,7 +3419,7 @@ class SettingsActivity : Activity() {
                                         ""
                                     }) +
                                     (if (failed > 0) ", $failed foto gagal dibaca" else "") +
-                                    "."
+                                    "." + mergedNote
                         },
                     )
                     refreshGallery()
@@ -3354,6 +3444,10 @@ class SettingsActivity : Activity() {
             this.text = if (running) "Memindai…" else "Pindai wajah"
         }
         cancelScanButton?.visibility = if (running) View.VISIBLE else View.GONE
+        autoMergeButton?.apply {
+            isEnabled = !running
+            alpha = if (running) 0.5f else 1f
+        }
         updateFaceSummary()
     }
 
