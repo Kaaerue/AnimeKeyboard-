@@ -64,8 +64,8 @@ android {
         applicationId = "com.said.animekeyboard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.3"
+        versionCode = 17
+        versionName = "2.3.1"
         // Runtime LiteRT native hanya untuk ABI HP nyata; x86 emulator
         // tidak lagi didukung supaya APK tidak membengkak.
         ndk {

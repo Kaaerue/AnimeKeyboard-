@@ -6,6 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Uji logika murni pengelompokan wajah. Workflow CI yang ada hanya
@@ -15,6 +17,15 @@ import kotlin.math.abs
 class FaceClusterTest {
 
     private fun vec(vararg v: Float): FloatArray = FaceCluster.normalize(floatArrayOf(*v))
+
+    /** Vektor satuan 2-D pada sudut [deg]; cosine dua vektor = cos selisih sudutnya. */
+    private fun angleVec(deg: Double): FloatArray {
+        val rad = Math.toRadians(deg)
+        return floatArrayOf(cos(rad).toFloat(), sin(rad).toFloat())
+    }
+
+    private fun group(id: Long, name: String = "", vararg angles: Double) =
+        FaceCluster.GroupSnapshot(id, name, angles.map { angleVec(it) })
 
     @Test
     fun cosineIdenticalIsOne() {
@@ -92,5 +103,131 @@ class FaceClusterTest {
         assertTrue(lx in 0.0..128.0 && ly in 0.0..128.0)
         assertTrue(rx > lx)
         assertTrue(abs(ly - map(180.0, 100.0).second) < 6.0)
+    }
+
+    // ---------------------------------------------------- gabung otomatis
+
+    @Test
+    fun autoMergeJoinsSimilarGroups() {
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0, 10.0), group(2, "", 25.0, 35.0)),
+        )
+        assertEquals(1, plan.size)
+    }
+
+    @Test
+    fun autoMergeJoinsByCentroidBelowPairThreshold() {
+        // cosine ~0.30: di bawah ambang pasangan 0.34, tapi centroid
+        // mencapai ambang gabung 0.27, jadi tetap menyatu.
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0), group(2, "", 72.5)),
+        )
+        assertEquals(1, plan.size)
+    }
+
+    @Test
+    fun autoMergeJoinsByBestPairWhenCentroidIsLow() {
+        // Centroid kelompok pertama di 40°, kelompok kedua -35°: centroid
+        // cosine ~0.26 (< 0.27) tetapi pasangan terbaik 0°/-35° cosine
+        // ~0.82 dan rata-rata pasangan ~0.20, jadi jalur pasangan lolos.
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0, 80.0), group(2, "", -35.0)),
+        )
+        assertEquals(1, plan.size)
+    }
+
+    @Test
+    fun autoMergeKeepsDifferentPeopleApart() {
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0, 10.0), group(2, "", 90.0, 100.0)),
+        )
+        assertTrue(plan.isEmpty())
+    }
+
+    @Test
+    fun autoMergeNeverJoinsTwoDifferentNames() {
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "Kaa", 0.0), group(2, "Said", 10.0)),
+        )
+        assertTrue(plan.isEmpty())
+    }
+
+    @Test
+    fun autoMergeKeepsTheNamedGroupAsTarget() {
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0, 5.0, 10.0), group(2, "Kaa", 20.0)),
+        )
+        assertEquals(1, plan.size)
+        assertEquals(2L, plan[0].intoId)
+        assertEquals(1L, plan[0].fromId)
+    }
+
+    @Test
+    fun autoMergeRespectsForbiddenPairs() {
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0), group(2, "", 10.0)),
+            forbiddenPairs = setOf(1L to 2L),
+        )
+        assertTrue(plan.isEmpty())
+    }
+
+    @Test
+    fun autoMergeIteratesAcrossThreeGroups() {
+        // 0°/50°/100°: dua pertama menyatu, centroid gabungannya (25°)
+        // masih cukup dekat ke 100° lewat pasangan terbaik 50°/100°.
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0), group(2, "", 50.0), group(3, "", 100.0)),
+        )
+        assertEquals(2, plan.size)
+    }
+
+    @Test
+    fun autoMergeDoesNotChainAcrossDifferentPeople() {
+        // 0°/60°/120°: pasangan pertama menyatu, tetapi centroid gabungan
+        // (30°) terlalu jauh dari 120°, jadi rantai berhenti.
+        val plan = FaceCluster.autoMergePlan(
+            listOf(group(1, "", 0.0), group(2, "", 60.0), group(3, "", 120.0)),
+        )
+        assertEquals(1, plan.size)
+    }
+
+    @Test
+    fun autoMergeHandlesEmptyAndSingleGroups() {
+        assertTrue(FaceCluster.autoMergePlan(emptyList()).isEmpty())
+        assertTrue(
+            FaceCluster.autoMergePlan(listOf(group(1, "", 0.0))).isEmpty(),
+        )
+        // Kelompok kosong diabaikan, bukan bikin crash.
+        val plan = FaceCluster.autoMergePlan(
+            listOf(
+                FaceCluster.GroupSnapshot(1, "", emptyList()),
+                group(2, "", 0.0),
+                group(3, "", 10.0),
+            ),
+        )
+        assertEquals(1, plan.size)
+    }
+
+    @Test
+    fun bestGroupForFaceUsesNearestMember() {
+        // Centroid kelompok di 40°, wajah -35°: cosine centroid ~0.26
+        // (di bawah ambang lama 0.34) tetapi sangat mirip anggota 0°.
+        val groups = listOf(group(7, "", 0.0, 80.0))
+        assertEquals(7L, FaceCluster.bestGroupForFace(angleVec(-35.0), groups))
+    }
+
+    @Test
+    fun bestGroupForFaceRejectsUnrelatedFace() {
+        val groups = listOf(group(7, "", 0.0, 10.0))
+        assertEquals(-1L, FaceCluster.bestGroupForFace(angleVec(180.0), groups))
+    }
+
+    @Test
+    fun bestGroupForFaceStaysStricterThanAutoMerge() {
+        // cosine 0.30 ke satu-satunya anggota: cukup untuk gabung-otomatis
+        // antarkelompok, tetapi wajah tunggal baru tetap jadi kelompok
+        // sendiri dulu (nanti disatukan pass gabung-otomatis).
+        val groups = listOf(group(7, "", 0.0))
+        assertEquals(-1L, FaceCluster.bestGroupForFace(angleVec(72.5), groups))
     }
 }
